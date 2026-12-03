@@ -1,21 +1,18 @@
 /**
- * 把当前画面导出成一张可以直接发出去的图片。
- *
- * 用户把自己的照片挂上树之后，最自然的下一步就是截图分享 —— 与其让他们
- * 用系统截图拍到一堆按钮，不如直接给一张干净的、带标题的成品图。
+ * 一键导出高清纪念海报：叠加当前中文祝福标题、主题渐变光晕与可选中文署名水印。
  */
+import { STATE } from './config.js';
 import { composer, renderer } from './scene.js';
-
-const TITLE = 'Merry Christmas';
-const WATERMARK = 'github.com/Timo8848/gesture-Christmas_tree-3d_with_photo';
+import { getThemeById } from './themes.js';
 
 /**
- * @returns {Promise<boolean>} 是否成功触发保存
+ * @returns {Promise<boolean>} 是否成功触发下载/打开
  */
 export async function saveImage() {
     const gl = renderer.domElement;
+    const theme = getThemeById(STATE.themeId);
 
-    // WebGL 默认会在合成后清空绘制缓冲，所以必须在同一个任务里先重绘再取像素
+    // WebGL 默认合成后清空绘制缓冲，必须在同一帧重绘后立即读像素
     composer.render();
 
     const canvas = document.createElement('canvas');
@@ -24,24 +21,18 @@ export async function saveImage() {
     const ctx = canvas.getContext('2d');
 
     ctx.drawImage(gl, 0, 0);
-    drawTitle(ctx, canvas.width, canvas.height);
+    drawPosterOverlay(ctx, canvas.width, canvas.height, theme);
 
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) return false;
 
     const url = URL.createObjectURL(blob);
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    const filename = `christmas-tree-${stamp}.png`;
+    const filename = `圣诞树纪念图-${theme.name}-${stamp}.png`;
 
-    // 不能用 `'download' in link` 做特性检测 —— 这个属性在所有浏览器上都存在，
-    // 包括那些会直接忽略它的 iOS Safari，所以分支永远走不到 else。
-    // 只能认平台：iOS 上直接开新标签，让用户长按保存。
     const opened = isIOS() ? window.open(url, '_blank') : clickDownload(url, filename);
-
-    // 给浏览器一点时间读完 blob 再释放
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 
-    // 弹窗被拦截时如实返回 false，不然界面会显示「已保存」但其实什么也没发生
     return Boolean(opened);
 }
 
@@ -54,32 +45,35 @@ function clickDownload(url, filename) {
 }
 
 function isIOS() {
-    // iPadOS 13 起 userAgent 伪装成 Mac，得靠触摸点数量再确认一次
     const ua = navigator.userAgent;
     return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
-function drawTitle(ctx, width, height) {
+function drawPosterOverlay(ctx, width, height, theme) {
     const scale = width / 1600;
+    const titleText = (STATE.greeting || '圣诞快乐').trim() || '圣诞快乐';
 
     ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(252, 238, 167, 0.5)';
-    ctx.shadowBlur = 40 * scale;
+    ctx.shadowColor = theme.cssGlow || 'rgba(246, 184, 214, 0.5)';
+    ctx.shadowBlur = 36 * scale;
 
-    const size = Math.round(52 * scale);
-    ctx.font = `400 ${size}px Cinzel, "Times New Roman", serif`;
-    ctx.letterSpacing = `${Math.round(6 * scale)}px`;
+    const size = Math.round(54 * scale);
+    ctx.font = `600 ${size}px "Noto Serif SC", "Songti SC", "STSong", "PingFang SC", "Microsoft YaHei", serif`;
 
-    const gradient = ctx.createLinearGradient(0, 60 * scale, 0, 60 * scale + size);
-    gradient.addColorStop(0, '#ffffff');
-    gradient.addColorStop(1, '#eebb66');
+    const topY = 56 * scale;
+    const gradient = ctx.createLinearGradient(0, topY, 0, topY + size);
+    gradient.addColorStop(0, theme.cssTitleTop || '#ffffff');
+    gradient.addColorStop(1, theme.cssTitleBottom || '#f6b8d6');
     ctx.fillStyle = gradient;
-    ctx.fillText(TITLE, width / 2, (60 + 52) * scale);
+    ctx.fillText(titleText, width / 2, topY + size);
 
-    ctx.shadowBlur = 0;
-    ctx.letterSpacing = '0px';
-    ctx.font = `400 ${Math.round(14 * scale)}px ui-monospace, Menlo, monospace`;
-    ctx.fillStyle = 'rgba(212, 175, 55, 0.35)';
-    ctx.textAlign = 'right';
-    ctx.fillText(WATERMARK, width - 28 * scale, height - 24 * scale);
+    if (STATE.showWatermark) {
+        ctx.shadowBlur = 0;
+        ctx.font = `400 ${Math.round(16 * scale)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        ctx.fillStyle = theme.cssAccent || 'rgba(255, 224, 175, 0.65)';
+        ctx.globalAlpha = 0.68;
+        ctx.textAlign = 'right';
+        ctx.fillText(`${theme.name} · 星愿圣诞树`, width - 30 * scale, height - 26 * scale);
+        ctx.globalAlpha = 1;
+    }
 }

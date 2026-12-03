@@ -1,36 +1,384 @@
 /**
- * 入口：按顺序搭好场景，先跑起渲染循环，再去后台加载手势模型。
+ * 入口主模块：解析 URL 参数、初始化 3D 场景与多风格引擎、挂载交互彩蛋并运行主循环。
  */
+import * as THREE from 'three';
 import { CONFIG, STATE, applyQuality } from './config.js';
-import { initScene, composer, controls, mainGroup, clock } from './scene.js';
-import { createTree, createDust, updateStar } from './tree.js';
-import { createSnow, updateSnow } from './snow.js';
-import { initPhotos, loadInitialPhotos } from './photos.js';
+import { THEMES, DEFAULT_THEME_ID, getThemeById, getThemeIndex } from './themes.js';
+import {
+    initScene,
+    applySceneTheme,
+    updateSceneThemeLerp,
+    composer,
+    controls,
+    camera,
+    renderer,
+    mainGroup,
+    clock,
+} from './scene.js';
+import { createStardust, applyStardustTheme, updateStardust } from './stardust.js';
 import { updateParticles } from './particle.js';
+import {
+    createTree,
+    createDust,
+    applyTreeTheme,
+    updateStar,
+    getOrnamentVisibility,
+    getTopperGroup,
+} from './tree.js';
+import { createSnow, applySnowTheme, updateSnow } from './snow.js';
+import {
+    initPhotos,
+    loadInitialPhotos,
+    applyPhotoTheme,
+    photoMeshGroup,
+    focusPhotoByMesh,
+    focusRandomPhoto,
+    focusPhotoByStep,
+} from './photos.js';
+import {
+    initEffects,
+    spawnFireworks,
+    spawnMeteorShower,
+    emitTrailPoint,
+    triggerStarWish,
+    triggerAuroraPulse,
+    updateEffects,
+} from './effects.js';
+import {
+    toggleMusic,
+    nextTrack,
+    loadCustomAudio,
+    toggleMicBlow,
+    updateAudioEnergy,
+} from './audio.js';
 import { initGestures } from './gestures.js';
-import { initUI, hideLoader, setStatus } from './ui.js';
+import {
+    initUI,
+    hideLoader,
+    setStatus,
+    syncThemeUI,
+    syncGreetingUI,
+    syncModeUI,
+    syncMusicUI,
+    syncMicUI,
+    syncSettingsUI,
+    showToast,
+    showWishCard,
+} from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
-import { particleSystem } from './particle.js';
+import { damp } from './utils.js';
+
+const WISH_QUOTES = [
+    '⭐ 愿这棵星光圣诞树，点亮你整个冬天的温柔与幸运。',
+    '✨ 所念皆如愿，星河常相伴，祝你圣诞快乐！',
+    '❄️ 愿凛冬散尽，星河长明，岁岁常欢愉，万事皆胜意。',
+    '🎁 愿每一份跨越山海的思念，都能在这片星光里闪闪发光。',
+    '💫 把烦恼揉碎变成满天星尘，今晚只管开心与浪漫。',
+];
+
+let hasCustomGreeting = false;
+let wishIndex = 0;
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const pointerPlane = new THREE.Plane();
+const planeNormal = new THREE.Vector3();
+const worldHit = new THREE.Vector3();
+const localHit = new THREE.Vector3();
+let pointerActiveUntil = 0;
+let lastTrailAt = 0;
+
+function parseUrlParams() {
+    const params = new URLSearchParams(location.search);
+    const styleParam = params.get('style');
+    if (styleParam && THEMES.some((t) => t.id === styleParam)) {
+        STATE.themeId = styleParam;
+    } else {
+        STATE.themeId = DEFAULT_THEME_ID;
+    }
+
+    const theme = getThemeById(STATE.themeId);
+    const wishParam = params.get('wish')?.trim();
+    if (wishParam) {
+        STATE.greeting = wishParam.slice(0, 24);
+        hasCustomGreeting = true;
+    } else {
+        STATE.greeting = theme.defaultGreeting;
+    }
+}
+
+function selectTheme(themeId, silent = false) {
+    const theme = getThemeById(themeId);
+    STATE.themeId = theme.id;
+
+    applySceneTheme(theme);
+    applyStardustTheme(theme);
+    applyTreeTheme(theme);
+    applySnowTheme(theme);
+    applyPhotoTheme(theme);
+    syncThemeUI(theme);
+
+    if (!hasCustomGreeting) {
+        STATE.greeting = theme.defaultGreeting;
+        syncGreetingUI(STATE.greeting);
+    }
+
+    if (!silent) {
+        showToast(`已切换风格：${theme.name}（${theme.shortTag}）`);
+    }
+}
+
+function nextTheme() {
+    const idx = getThemeIndex(STATE.themeId);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    selectTheme(next.id);
+}
+
+function setMode(mode) {
+    STATE.mode = mode;
+    if (mode !== 'FOCUS') {
+        STATE.focusTarget = null;
+    }
+    syncModeUI(STATE.mode);
+}
+
+function triggerFireworksEffect() {
+    const theme = getThemeById(STATE.themeId);
+    spawnFireworks(theme.fireworkColors, 3);
+    spawnMeteorShower(theme.paletteColors[0], 4);
+    showToast('🎆 圣诞烟花与流星雨已绽放');
+}
+
+function triggerWish() {
+    const theme = getThemeById(STATE.themeId);
+    triggerStarWish(theme.topperEmissive);
+    const quote = WISH_QUOTES[wishIndex % WISH_QUOTES.length];
+    wishIndex++;
+    showWishCard(quote);
+}
+
+const actions = {
+    selectTheme,
+    nextTheme,
+    setMode,
+    focusNextOrRandom() {
+        if (STATE.mode === 'FOCUS') {
+            focusPhotoByStep(1);
+        } else {
+            STATE.mode = 'FOCUS';
+            focusRandomPhoto();
+        }
+        syncModeUI(STATE.mode);
+    },
+    stepFocus(delta) {
+        focusPhotoByStep(delta);
+        syncModeUI(STATE.mode);
+    },
+    enterHeartMode() {
+        STATE.mode = 'HEART';
+        STATE.focusTarget = null;
+        syncModeUI('HEART');
+        const theme = getThemeById(STATE.themeId);
+        spawnMeteorShower(theme.paletteColors[0], 4);
+        showToast('🫶 已变形为 3D 跳动爱心星云');
+    },
+    toggleHeartMode() {
+        if (STATE.mode === 'HEART') {
+            setMode('TREE');
+            showToast('🎄 已重新聚合成圣诞树');
+        } else {
+            actions.enterHeartMode();
+        }
+    },
+    triggerFireworks: triggerFireworksEffect,
+    triggerAurora() {
+        const theme = getThemeById(STATE.themeId);
+        triggerAuroraPulse(theme.paletteColors[0]);
+    },
+    togglePartyMode() {
+        STATE.partyMode = !STATE.partyMode;
+        syncSettingsUI();
+        showToast(STATE.partyMode ? '✨ 灯光节拍律动模式已开启' : '🌙 已恢复柔和星光模式');
+    },
+    emitFingerTrail(nx, ny) {
+        pointerNDC.set(nx, ny);
+        camera.getWorldDirection(planeNormal).negate();
+        pointerPlane.setFromNormalAndCoplanarPoint(planeNormal, controls.target);
+        raycaster.setFromCamera(pointerNDC, camera);
+        if (raycaster.ray.intersectPlane(pointerPlane, worldHit)) {
+            const theme = getThemeById(STATE.themeId);
+            emitTrailPoint(worldHit, theme.paletteColors[0], 3);
+            localHit.copy(worldHit);
+            mainGroup.worldToLocal(localHit);
+            STATE.pointer3D.x = localHit.x;
+            STATE.pointer3D.y = localHit.y;
+            STATE.pointer3D.z = localHit.z;
+            STATE.pointer3D.active = true;
+            pointerActiveUntil = performance.now() + 260;
+        }
+    },
+    setGreeting(text, isCustom) {
+        STATE.greeting = text;
+        if (isCustom) hasCustomGreeting = true;
+        syncGreetingUI(text);
+    },
+    resetGreeting() {
+        hasCustomGreeting = false;
+        const theme = getThemeById(STATE.themeId);
+        STATE.greeting = theme.defaultGreeting;
+        syncGreetingUI(STATE.greeting);
+        showToast('已恢复当前风格默认祝福语');
+    },
+    toggleMusic() {
+        const st = toggleMusic();
+        syncMusicUI(st);
+        if (st.playing) {
+            showToast(`🎵 正在播放：${st.trackName}`);
+        } else {
+            showToast('🔇 音乐已暂停');
+        }
+    },
+    nextTrack() {
+        const st = nextTrack();
+        syncMusicUI(st);
+        showToast(`🎵 已切换曲目：${st.trackName}`);
+    },
+    loadCustomAudio(file) {
+        const st = loadCustomAudio(file);
+        syncMusicUI(st);
+        showToast(`🎵 正在播放本地音乐：${st.trackName}`);
+    },
+    async toggleMicBlow() {
+        const res = await toggleMicBlow((intensity) => {
+            STATE.windBurst = Math.max(STATE.windBurst, intensity);
+            const theme = getThemeById(STATE.themeId);
+            spawnMeteorShower(theme.paletteColors[0], 3);
+            showToast('🌬️ 呼~ 星尘与雪花被你吹散啦！', 1800);
+        });
+        syncMicUI(res.active);
+        showToast(res.message);
+    },
+};
+
+function setupPointerInteractions() {
+    const dom = renderer.domElement;
+    let downX = 0;
+    let downY = 0;
+
+    dom.addEventListener('pointerdown', (e) => {
+        downX = e.clientX;
+        downY = e.clientY;
+    });
+
+    dom.addEventListener('pointerup', (e) => {
+        if (isDemoMode()) return;
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+
+        const rect = dom.getBoundingClientRect();
+        pointerNDC.set(
+            ((e.clientX - rect.left) / rect.width) * 2 - 1,
+            -((e.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        const targets = [...photoMeshGroup.children];
+        const topper = getTopperGroup();
+        if (topper && topper.visible) targets.push(topper);
+
+        const hits = raycaster.intersectObjects(targets, true);
+        if (hits.length > 0) {
+            let obj = hits[0].object;
+            while (obj) {
+                if (obj.userData?.isTopper) {
+                    triggerWish();
+                    return;
+                }
+                if (obj.userData?.isPhoto) {
+                    focusPhotoByMesh(obj);
+                    syncModeUI('FOCUS');
+                    showToast('已放大回忆照片 · 点击空白处返回');
+                    return;
+                }
+                if (obj.userData?.photoGroup) {
+                    focusPhotoByMesh(obj.userData.photoGroup);
+                    syncModeUI('FOCUS');
+                    showToast('已放大回忆照片 · 点击空白处返回');
+                    return;
+                }
+                obj = obj.parent;
+            }
+        }
+
+        // 聚焦或爱心模式下点击空白区域恢复树形
+        if (STATE.mode === 'FOCUS' || STATE.mode === 'HEART') {
+            setMode('TREE');
+        }
+    });
+
+    dom.addEventListener('pointermove', (e) => {
+        if (isDemoMode()) return;
+        const rect = dom.getBoundingClientRect();
+        pointerNDC.set(
+            ((e.clientX - rect.left) / rect.width) * 2 - 1,
+            -((e.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        camera.getWorldDirection(planeNormal).negate();
+        pointerPlane.setFromNormalAndCoplanarPoint(planeNormal, controls.target);
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        if (raycaster.ray.intersectPlane(pointerPlane, worldHit)) {
+            localHit.copy(worldHit);
+            mainGroup.worldToLocal(localHit);
+            STATE.pointer3D.x = localHit.x;
+            STATE.pointer3D.y = localHit.y;
+            STATE.pointer3D.z = localHit.z;
+            STATE.pointer3D.active = true;
+            pointerActiveUntil = performance.now() + 260;
+
+            const now = performance.now();
+            if (now - lastTrailAt > 24) {
+                lastTrailAt = now;
+                const theme = getThemeById(STATE.themeId);
+                emitTrailPoint(worldHit, theme.paletteColors[0], 1);
+            }
+        }
+    });
+
+    dom.addEventListener('pointerleave', () => {
+        STATE.pointer3D.active = false;
+    });
+}
 
 function boot() {
     const tier = applyQuality();
+    parseUrlParams();
+    const initialTheme = getThemeById(STATE.themeId);
+
     console.info(
-        `[tree] 画质档位：${tier}（装饰物 ${CONFIG.particles.count} / 金尘 ${CONFIG.particles.dustCount} / 雪花 ${CONFIG.particles.snowCount}）` +
-        ' · 可用 ?quality=high|medium|low 强制指定'
+        `[tree] 画质档位：${tier}（星尘 ${CONFIG.particles.stardustCount} / 装饰 ${CONFIG.particles.count} / 飘落 ${CONFIG.particles.snowCount}）· 当前风格：${initialTheme.name}`
     );
 
-    // 要在 initUI 之前确定，否则首次引导会盖在演示画面上
-    initDemo(pickRandomPhoto);
+    initDemo({
+        pickFocusTarget: focusRandomPhoto,
+        spawnFirework: () => {
+            const t = getThemeById(STATE.themeId);
+            spawnFireworks(t.fireworkColors, 2);
+        },
+        nextTheme,
+    });
 
     initScene();
-    createTree();
-    createDust();
-    createSnow();
-    initPhotos();
-    initUI();
+    applySceneTheme(initialTheme, true);
 
-    // 关键：先让画面动起来再做别的。
-    // 旧版本要 await 完 MediaPipe 才调 animate()，模型下载失败就是一片永久黑屏。
+    createStardust(initialTheme);
+    createTree(initialTheme);
+    createDust(initialTheme);
+    createSnow(initialTheme);
+    initPhotos(initialTheme);
+    initEffects();
+    initUI(actions);
+    setupPointerInteractions();
+
     animate();
     hideLoader();
 
@@ -39,40 +387,51 @@ function boot() {
     if (isDemoMode()) return;
 
     setStatus('正在加载手势模型…');
-    initGestures().then((ok) => {
-        if (ok) return;
-        console.info('[tree] 手势不可用，可用鼠标拖拽旋转、滚轮缩放，T / S 切换形态');
+    initGestures(actions).then((ok) => {
+        if (!ok) {
+            console.info('[tree] 摄像头或手势不可用，可直接使用鼠标拖拽、点击照片/顶星与键盘快捷键。');
+        }
     });
-}
-
-/** 随机挑一张照片作为 FOCUS 目标。 */
-function pickRandomPhoto() {
-    const photos = particleSystem.filter((p) => p.type === 'PHOTO');
-    return photos.length ? photos[Math.floor(Math.random() * photos.length)].mesh : null;
 }
 
 function animate() {
     requestAnimationFrame(animate);
 
-    const dt = Math.min(clock.getDelta(), 0.1); // 切回标签页时 dt 会很大，钳一下防止粒子瞬移
+    const dt = Math.min(clock.getDelta(), 0.1);
 
-    updateDemo(dt, pickRandomPhoto);
+    STATE.audioEnergy = updateAudioEnergy(dt);
+    STATE.windBurst = Math.max(0, STATE.windBurst - dt * 0.65);
+
+    if (STATE.pointer3D.active && performance.now() > pointerActiveUntil) {
+        STATE.pointer3D.active = false;
+    }
+
+    STATE.scaleFactor = THREE.MathUtils.lerp(STATE.scaleFactor, STATE.targetScaleFactor, damp(5, dt));
+    mainGroup.scale.setScalar(STATE.scaleFactor);
+
+    updateDemo(dt, {
+        pickFocusTarget: focusRandomPhoto,
+        spawnFirework: () => {
+            const t = getThemeById(STATE.themeId);
+            spawnFireworks(t.fireworkColors, 2);
+        },
+        nextTheme,
+    });
+
     updateRotation(dt);
-
-    // 必须在 updateParticles 之前刷新：FOCUS 模式要把世界坐标换算回 mainGroup
-    // 的局部坐标，而 matrixWorld 默认要等到 render() 才更新 —— 那样用的就是上一帧
-    // 的朝向，被选中的照片在树旋转时会跟着飘而不是钉在镜头前。
     mainGroup.updateMatrixWorld(true);
 
-    updateParticles(dt, STATE.mode, STATE.focusTarget);
-    updateSnow(dt);
-    updateStar();
+    updateSceneThemeLerp(dt, STATE.audioEnergy);
+    updateStardust(dt, STATE.mode, STATE.audioEnergy);
+    updateParticles(dt, STATE.mode, STATE.focusTarget, getOrnamentVisibility(), STATE.audioEnergy);
+    updateSnow(dt, STATE.windBurst);
+    updateStar(dt, STATE.mode, STATE.audioEnergy);
+    updateEffects(dt);
 
     controls.update();
     composer.render();
 }
 
-/** 手势散开时由手的位置驱动旋转，否则缓慢自转。 */
 function updateRotation(dt) {
     if (STATE.mode === 'SCATTER' && STATE.hand.detected) {
         const targetY = STATE.hand.x * Math.PI * 0.9;
@@ -80,10 +439,21 @@ function updateRotation(dt) {
         STATE.rotation.y += (targetY - STATE.rotation.y) * 3.0 * dt;
         STATE.rotation.x += (targetX - STATE.rotation.x) * 3.0 * dt;
     } else if (!STATE.userControllingCamera) {
-        const spin = STATE.mode === 'TREE' ? 0.3 : 0.1;
-        STATE.rotation.y += spin * dt;
-        if (STATE.mode === 'TREE') {
-            STATE.rotation.x += (0 - STATE.rotation.x) * 2.0 * dt;
+        if (STATE.mode === 'HEART') {
+            // 爱心模式下柔和转向正面并左右微幅摇摆，避免转到 90° 侧面看不出心形
+            const targetY = Math.sin(clock.elapsedTime * 0.75) * 0.38;
+            const twoPi = Math.PI * 2;
+            let diff = (targetY - STATE.rotation.y) % twoPi;
+            if (diff > Math.PI) diff -= twoPi;
+            if (diff < -Math.PI) diff += twoPi;
+            STATE.rotation.y += diff * damp(3.5, dt);
+            STATE.rotation.x += (0 - STATE.rotation.x) * 3.0 * dt;
+        } else {
+            const spin = STATE.mode === 'TREE' ? 0.28 : 0.1;
+            STATE.rotation.y += spin * dt;
+            if (STATE.mode === 'TREE') {
+                STATE.rotation.x += (0 - STATE.rotation.x) * 2.0 * dt;
+            }
         }
     }
 

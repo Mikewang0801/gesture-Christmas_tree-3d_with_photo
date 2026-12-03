@@ -1,19 +1,14 @@
 /**
- * 演示模式（?demo=1）。
- *
- * 两个用途：
- *  1. 录 README 用的 GIF / 视频时，不用手动按键就能跑完整套形态变化；
- *  2. 想把这棵树投在大屏幕上当背景时，它会自己循环播放。
- *
- * 会自动隐藏 UI，并接管形态切换 —— 此时手势识别和 T/S 快捷键都不再生效。
+ * 演示模式（?demo=1）：自动隐藏 UI 并按节奏展示聚树、烟花、星云、照片聚焦、爱心彩蛋与自动切换风格。
  */
 import { STATE } from './config.js';
 
-// 每个形态停留多久（秒）
 const SEQUENCE = [
-    { mode: 'TREE', hold: 6 },
-    { mode: 'SCATTER', hold: 5 },
-    { mode: 'FOCUS', hold: 4 },
+    { mode: 'TREE', hold: 4.5 },
+    { mode: 'TREE', hold: 2.8, action: 'firework' },
+    { mode: 'SCATTER', hold: 4.2 },
+    { mode: 'FOCUS', hold: 3.5 },
+    { mode: 'HEART', hold: 4.2, afterAction: 'nextTheme' },
 ];
 
 let active = false;
@@ -24,30 +19,39 @@ export function isDemoMode() {
     return active;
 }
 
-export function initDemo(pickFocusTarget) {
+export function initDemo(hooks = {}) {
     active = new URLSearchParams(location.search).get('demo') === '1';
     if (!active) return false;
 
     document.body.classList.add('ui-hidden-all');
     STATE.mode = SEQUENCE[0].mode;
-    onEnter(SEQUENCE[0].mode, pickFocusTarget);
+    onEnter(SEQUENCE[0], hooks);
 
-    console.info('[tree] 演示模式：自动循环形态，UI 已隐藏。去掉 ?demo=1 即可恢复正常。');
+    console.info('[tree] 演示模式：自动轮播形态与风格，UI 已隐藏。去掉 ?demo=1 即可恢复控制。');
     return true;
 }
 
-export function updateDemo(dt, pickFocusTarget) {
+export function updateDemo(dt, hooks = {}) {
     if (!active) return;
 
     elapsed += dt;
-    if (elapsed < SEQUENCE[step].hold) return;
+    const current = SEQUENCE[step];
+    if (elapsed < current.hold) return;
 
     elapsed = 0;
+    if (current.afterAction === 'nextTheme') {
+        hooks.nextTheme?.();
+    }
+
     step = (step + 1) % SEQUENCE.length;
-    STATE.mode = SEQUENCE[step].mode;
-    onEnter(STATE.mode, pickFocusTarget);
+    const next = SEQUENCE[step];
+    STATE.mode = next.mode;
+    onEnter(next, hooks);
 }
 
-function onEnter(mode, pickFocusTarget) {
-    STATE.focusTarget = mode === 'FOCUS' ? pickFocusTarget() : null;
+function onEnter(item, hooks) {
+    STATE.focusTarget = item.mode === 'FOCUS' ? (hooks.pickFocusTarget?.() || null) : null;
+    if (item.action === 'firework') {
+        hooks.spawnFirework?.();
+    }
 }

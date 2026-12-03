@@ -1,35 +1,36 @@
 /**
- * MediaPipe 手势识别。
+ * MediaPipe 多手势识别（支持 9 种单手与双手彩蛋手势）：
+ * - 单手：握拳(聚树)、张开手掌(星云+控视角)、捏合(看照片)、比耶(切风格)、点赞(烟花流星)、单指(魔法仙女棒)、OK(灯光秀)
+ * - 双手：双手比心(3D爱心星云)、快速击掌(极光脉冲+烟花)、双手拉扯(隔空缩放)
  *
- * 设计前提：这一整块都是「锦上添花」。没有摄像头、用户拒绝授权、CDN 连不上，
- * 都只会让手势失效，绝不能影响 3D 场景的渲染 —— 旧版本把 `await initMediaPipe()`
- * 放在 init() 里且没有兜底，模型下载一失败就永远停在 loading 界面。
+ * 设计原则：无摄像头、拒绝授权、CDN 不可达时完全不影响 3D 场景与键鼠玩法。
  */
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { CONFIG, STATE } from './config.js';
-import { particleSystem } from './particle.js';
 import { setStatus, setDebug } from './ui.js';
 
 const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
 const MODEL_PATH =
     'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-const MODE_LABEL = {
-    TREE: '握拳 · 聚成树',
-    SCATTER: '张开 · 星云',
-    FOCUS: '捏合 · 看照片',
-};
-
-// 连续出错多少帧才提示用户（偶发单帧失败不值得打扰）
 const ERROR_LIMIT = 30;
 
 let handLandmarker = null;
 let video = null;
 let lastVideoTime = -1;
 let consecutiveErrors = 0;
+let gestureActions = {};
 
-/** @returns {Promise<boolean>} 手势是否成功启用 */
-export async function initGestures() {
+// 离散触发防抖状态
+let pendingName = '';
+let pendingSince = 0;
+let cooldownUntil = 0;
+let recentMaxPalmDist = 0;
+let recentMaxAt = 0;
+let pinchWasActive = false;
+
+export async function initGestures(actions = {}) {
+    gestureActions = actions;
     video = document.getElementById('webcam');
 
     try {
@@ -37,16 +38,16 @@ export async function initGestures() {
         handLandmarker = await HandLandmarker.createFromOptions(vision, {
             baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
             runningMode: 'VIDEO',
-            numHands: 1,
+            numHands: 2,
         });
     } catch (err) {
-        console.warn('[tree] 手势模型加载失败，仅鼠标模式可用', err);
-        disableWebcamUI('手势模型加载失败 · 鼠标仍可操作');
+        console.warn('[tree] 手势模型加载失败，仅键鼠交互可用', err);
+        disableWebcamUI('手势模型加载失败 · 鼠标键盘照常可用');
         return false;
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
-        disableWebcamUI('此浏览器不支持摄像头 · 鼠标仍可操作');
+        disableWebcamUI('浏览器不支持摄像头 · 鼠标键盘照常可用');
         return false;
     }
 
@@ -56,11 +57,11 @@ export async function initGestures() {
         });
         video.srcObject = stream;
         video.addEventListener('loadeddata', predictWebcam, { once: true });
-        setStatus('摄像头已开启，伸手试试');
+        setStatus('摄像头已开启，伸手试试吧');
         return true;
     } catch (err) {
         console.warn('[tree] 摄像头不可用', err);
-        disableWebcamUI('摄像头不可用 · 鼠标仍可操作');
+        disableWebcamUI('未开启摄像头 · 鼠标键盘照常可用');
         return false;
     }
 }
@@ -72,8 +73,6 @@ function disableWebcamUI(message) {
 }
 
 function predictWebcam() {
-    // rAF 必须排在最前：一旦 detectForVideo 抛错（video 尚未就绪、GPU 上下文
-    // 丢失、ROI 异常），循环就再也排不上队，手势会在余下的整个会话里静默失效。
     requestAnimationFrame(predictWebcam);
 
     if (!handLandmarker || video.currentTime === lastVideoTime) return;
@@ -82,10 +81,9 @@ function predictWebcam() {
     try {
         processGestures(handLandmarker.detectForVideo(video, performance.now()));
     } catch (err) {
-        // 偶发一帧失败无所谓，下一帧再来；连续失败才值得提醒
         if (++consecutiveErrors === ERROR_LIMIT) {
-            console.warn(`[tree] 手势识别连续 ${ERROR_LIMIT} 帧出错，已降级为鼠标操作`, err);
-            setStatus('手势识别异常 · 鼠标仍可操作');
+            console.warn(`[tree] 手势识别连续 ${ERROR_LIMIT} 帧异常，已降级为键鼠控制`, err);
+            setStatus('手势识别异常 · 鼠标键盘照常可用');
         }
         return;
     }
@@ -93,68 +91,204 @@ function predictWebcam() {
     consecutiveErrors = 0;
 }
 
-/**
- * 用「相对比例」而非绝对像素距离判定手势，
- * 这样手离摄像头远近不同也能稳定识别。
- */
-function processGestures(result) {
-    if (!result.landmarks?.length) {
-        STATE.hand.detected = false;
-        setStatus('未检测到手');
-        setDebug('—');
-        return;
-    }
+function dist2D(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+}
 
-    const lm = result.landmarks[0];
+function isFingerExtended(lm, tipIdx, pipIdx, handSize) {
     const wrist = lm[0];
-    const middleMCP = lm[9];   // 中指指根
+    const tipDist = dist2D(lm[tipIdx], wrist);
+    const pipDist = dist2D(lm[pipIdx], wrist);
+    return tipDist > pipDist * 1.12 && tipDist / handSize > 1.42;
+}
 
-    // 以「手腕→中指指根」为基准长度，抵消远近带来的尺度差异。
-    // 这道门槛必须在写 STATE.hand 之前：手太小说明人离得很远或识别不稳，
-    // 此时的坐标抖得厉害，一旦写进去就会直接甩动 SCATTER 模式下的视角。
-    const handSize = Math.hypot(middleMCP.x - wrist.x, middleMCP.y - wrist.y);
-    if (handSize < CONFIG.gestures.minHandSize) {
-        STATE.hand.detected = false;
-        return;
-    }
-
-    STATE.hand.detected = true;
-
-    // 取负号做镜像：预览画面用 CSS scaleX(-1) 翻转过（照镜子的直觉），
-    // 而 MediaPipe 给的是未翻转的原始坐标。不翻的话，用户看着预览里手往右移，
-    // 树却往反方向转 —— 画面和操作对不上。
-    STATE.hand.x = -(middleMCP.x - 0.5) * 2;
-    STATE.hand.y = (middleMCP.y - 0.5) * 2;
+function analyzeHand(lm) {
+    const wrist = lm[0];
+    const middleMCP = lm[9];
+    const handSize = dist2D(middleMCP, wrist);
+    if (handSize < CONFIG.gestures.minHandSize) return null;
 
     const tips = [lm[8], lm[12], lm[16], lm[20]];
-    const avgTipDist =
-        tips.reduce((sum, t) => sum + Math.hypot(t.x - wrist.x, t.y - wrist.y), 0) / tips.length;
-
+    const avgTipDist = tips.reduce((s, t) => s + dist2D(t, wrist), 0) / tips.length;
     const extensionRatio = avgTipDist / handSize;
-    const pinchRatio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / handSize;
+    const pinchRatio = dist2D(lm[4], lm[8]) / handSize;
 
-    setDebug(
-        `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · pinch ${pinchRatio.toFixed(2)}`
-    );
+    const indexExt = isFingerExtended(lm, 8, 6, handSize);
+    const middleExt = isFingerExtended(lm, 12, 10, handSize);
+    const ringExt = isFingerExtended(lm, 16, 14, handSize);
+    const pinkyExt = isFingerExtended(lm, 20, 18, handSize);
 
-    const g = CONFIG.gestures;
+    const thumbFar = dist2D(lm[4], lm[9]) / handSize > 0.85;
+    const thumbUp = thumbFar && lm[4].y < lm[3].y && !indexExt && !middleExt && !ringExt && !pinkyExt;
 
-    // 先判握拳：否则大拇指贴近食指时会被误判成「捏合」
-    if (extensionRatio < g.fistExtensionRatio) {
-        STATE.mode = 'TREE';
-        STATE.focusTarget = null;
-    } else if (pinchRatio < g.pinchRatio) {
-        if (STATE.mode !== 'FOCUS') {
-            STATE.mode = 'FOCUS';
-            const photos = particleSystem.filter((p) => p.type === 'PHOTO');
-            STATE.focusTarget = photos.length
-                ? photos[Math.floor(Math.random() * photos.length)].mesh
-                : null;
-        }
-    } else if (extensionRatio > g.openExtensionRatio) {
-        STATE.mode = 'SCATTER';
-        STATE.focusTarget = null;
+    return {
+        lm,
+        handSize,
+        extensionRatio,
+        pinchRatio,
+        indexExt,
+        middleExt,
+        ringExt,
+        pinkyExt,
+        thumbUp,
+        palmCenter: middleMCP,
+    };
+}
+
+/** 要求离散彩蛋手势持续 holdMs 才触发，并设置冷却避免连发。 */
+function triggerHeldGesture(name, now, fn) {
+    if (now < cooldownUntil) return false;
+    if (pendingName !== name) {
+        pendingName = name;
+        pendingSince = now;
+        return false;
+    }
+    if (now - pendingSince >= CONFIG.gestures.holdMs) {
+        cooldownUntil = now + CONFIG.gestures.cooldownMs;
+        pendingName = '';
+        fn?.();
+        return true;
+    }
+    return false;
+}
+
+function clearPending(except = '') {
+    if (pendingName && pendingName !== except) {
+        pendingName = '';
+    }
+}
+
+function processGestures(result) {
+    const landmarksList = result.landmarks || [];
+    if (!landmarksList.length) {
+        STATE.hand.detected = false;
+        pinchWasActive = false;
+        clearPending();
+        setStatus('未检测到手部');
+        setDebug('等待识别手部…');
+        return;
     }
 
-    setStatus(MODE_LABEL[STATE.mode] ?? STATE.mode);
+    const hands = landmarksList.map(analyzeHand).filter(Boolean);
+    if (!hands.length) {
+        STATE.hand.detected = false;
+        return;
+    }
+
+    const now = performance.now();
+    const g = CONFIG.gestures;
+    const primary = hands[0];
+
+    STATE.hand.detected = true;
+    STATE.hand.x = -(primary.palmCenter.x - 0.5) * 2;
+    STATE.hand.y = (primary.palmCenter.y - 0.5) * 2;
+
+    // 1. 双手彩蛋优先判断
+    if (STATE.twoHandsEnabled && hands.length >= 2) {
+        const h1 = hands[0];
+        const h2 = hands[1];
+        const palmDist = dist2D(h1.palmCenter, h2.palmCenter);
+
+        if (palmDist > recentMaxPalmDist || now - recentMaxAt > 420) {
+            recentMaxPalmDist = palmDist;
+            recentMaxAt = now;
+        }
+
+        // 👏 快速击掌
+        if (recentMaxPalmDist > g.clapOpenDist && palmDist < g.clapCloseDist && now >= cooldownUntil) {
+            cooldownUntil = now + 2000;
+            recentMaxPalmDist = 0;
+            gestureActions.triggerAurora?.();
+            gestureActions.triggerFireworks?.();
+            setStatus('👏 击掌 · 极光烟花绽放');
+            setDebug(`双手距 ${palmDist.toFixed(2)} · 识别 双手击掌`);
+            return;
+        }
+
+        // 🫶 双手比心（双拇指尖靠近 & 双食指尖靠近）
+        const thumbPairDist = dist2D(h1.lm[4], h2.lm[4]);
+        const indexPairDist = dist2D(h1.lm[8], h2.lm[8]);
+        if (thumbPairDist < g.heartTipDist && indexPairDist < g.heartTipDist) {
+            setDebug(`双拇距 ${thumbPairDist.toFixed(2)} · 双食距 ${indexPairDist.toFixed(2)} · 识别 双手比心`);
+            setStatus('🫶 保持比心…');
+            triggerHeldGesture('HEART', now, () => {
+                gestureActions.enterHeartMode?.();
+                setStatus('🫶 双手比心 · 3D 爱心星云');
+            });
+            return;
+        }
+
+        // 👐 双手拉扯隔空缩放
+        if (h1.extensionRatio > g.openExtensionRatio && h2.extensionRatio > g.openExtensionRatio) {
+            const norm = Math.max(0, Math.min(1, (palmDist - 0.16) / 0.48));
+            STATE.targetScaleFactor = 0.72 + norm * 0.78;
+            setStatus('👐 双手调节大小');
+            setDebug(`双掌距 ${palmDist.toFixed(2)} · 缩放 ${STATE.targetScaleFactor.toFixed(2)}x · 双手缩放`);
+            return;
+        }
+    }
+
+    // 2. 单手手势识别
+    let detectedLabel = '待机';
+
+    if (primary.extensionRatio < g.fistExtensionRatio && !primary.thumbUp) {
+        // ✊ 握拳：聚成圣诞树
+        clearPending();
+        pinchWasActive = false;
+        STATE.mode = 'TREE';
+        STATE.focusTarget = null;
+        detectedLabel = '✊ 握拳 · 聚成圣诞树';
+    } else if (primary.pinchRatio < g.pinchRatio && primary.middleExt && primary.ringExt && primary.pinkyExt) {
+        // 👌 OK：灯光秀派对模式
+        pinchWasActive = false;
+        detectedLabel = '👌 OK · 切换灯光律动';
+        triggerHeldGesture('OK', now, () => {
+            gestureActions.togglePartyMode?.();
+        });
+    } else if (primary.pinchRatio < g.pinchRatio) {
+        // 🤏 捏合：抓取放大照片（松开再捏合或长按可换下一张）
+        clearPending();
+        if (!pinchWasActive || STATE.mode !== 'FOCUS') {
+            pinchWasActive = true;
+            gestureActions.focusNextOrRandom?.();
+        }
+        detectedLabel = '🤏 捏合 · 聚焦照片';
+    } else {
+        pinchWasActive = false;
+
+        if (primary.indexExt && primary.middleExt && !primary.ringExt && !primary.pinkyExt) {
+            // ✌️ 比耶：切换下一种风格
+            detectedLabel = '✌️ 比耶 · 切换下一种风格';
+            triggerHeldGesture('PEACE', now, () => {
+                gestureActions.nextTheme?.();
+            });
+        } else if (primary.thumbUp) {
+            // 👍 点赞：放烟花 & 流星雨
+            detectedLabel = '👍 点赞 · 放圣诞烟花';
+            triggerHeldGesture('THUMBS_UP', now, () => {
+                gestureActions.triggerFireworks?.();
+            });
+        } else if (primary.indexExt && !primary.middleExt && !primary.ringExt && !primary.pinkyExt) {
+            // ☝️ 单指魔法棒：划出星尘轨迹
+            clearPending();
+            const nx = -(primary.lm[8].x - 0.5) * 2;
+            const ny = -(primary.lm[8].y - 0.5) * 2;
+            gestureActions.emitFingerTrail?.(nx, ny);
+            detectedLabel = '☝️ 单指 · 魔法仙女棒';
+        } else if (primary.extensionRatio > g.openExtensionRatio) {
+            // 🖐️ 张开手掌：散开星云 + 操控视角
+            clearPending();
+            STATE.mode = 'SCATTER';
+            STATE.focusTarget = null;
+            detectedLabel = '🖐️ 张掌 · 星云漫游';
+        } else {
+            clearPending();
+            detectedLabel = '手势识别中';
+        }
+    }
+
+    setStatus(detectedLabel);
+    setDebug(
+        `尺度 ${primary.handSize.toFixed(3)} · 伸展 ${primary.extensionRatio.toFixed(2)} · 捏合 ${primary.pinchRatio.toFixed(2)} · ${detectedLabel}`
+    );
 }

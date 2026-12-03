@@ -1,17 +1,11 @@
 /**
- * 单个粒子的行为：在「树形」「散开」「聚焦」三种目标位置之间插值。
+ * 单个粒子的行为：在「树形」「散开」「聚焦」「3D爱心」四种目标位置之间丝滑插值。
  */
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { camera, mainGroup, clock } from './scene.js';
-import { damp } from './utils.js';
+import { damp, sampleHeartPoint } from './utils.js';
 
-/**
- * 复用的临时对象。
- * 原来的实现每个粒子每帧都 `new THREE.Vector3(s,s,s)`，FOCUS 模式下还要再
- * `new THREE.Matrix4().invert()` —— 3500 个粒子 × 60fps 就是每秒二十多万个
- * 一次性对象，GC 压力全浪费在这上面了。
- */
 const _tmpScale = new THREE.Vector3();
 const _tmpTarget = new THREE.Vector3();
 const _invMatrix = new THREE.Matrix4();
@@ -20,8 +14,6 @@ const _invMatrix = new THREE.Matrix4();
 const FOCUS_WORLD_POS = new THREE.Vector3(0, 2, 35);
 
 export const particleSystem = [];
-
-/** 所有 InstancedMesh，每帧统一置一次 needsUpdate。 */
 export const instancedMeshes = [];
 
 export function registerInstancedMesh(mesh) {
@@ -32,10 +24,8 @@ export function registerInstancedMesh(mesh) {
 export class Particle {
     /**
      * @param {THREE.Object3D} mesh
-     *   照片是真正在场景图里的 Group；装饰物和金尘则是**游离的 Object3D**
-     *   —— 它不进场景图，只当一个持久的变换容器（位置 / 旋转 / 缩放），
-     *   每帧把合成好的矩阵写进对应 InstancedMesh 的第 index 个实例。
-     *   这样 3500 个粒子从 3500 次 draw call 压缩到 6 次。
+     * @param {string} type
+     * @param {boolean} isDust
      * @param {{mesh: THREE.InstancedMesh, index: number} | null} instanced
      */
     constructor(mesh, type, isDust = false, instanced = null) {
@@ -46,6 +36,7 @@ export class Particle {
 
         this.posTree = new THREE.Vector3();
         this.posScatter = new THREE.Vector3();
+        this.posHeart = new THREE.Vector3();
         this.baseScale = mesh.scale.x;
 
         const speedMult = type === 'PHOTO' ? 0.3 : 2.0;
@@ -60,15 +51,18 @@ export class Particle {
 
     calculatePositions() {
         this.randomizeScatterPosition(this.isDust ? 12 : 8, this.isDust ? 20 : 12);
+        sampleHeartPoint(Math.random(), Math.random(), Math.random(), this.posHeart);
 
         if (this.type === 'PHOTO') {
-            // 照片的树形位置由 photos.js 的 updatePhotoLayout() 统一排布
+            // 照片挂在 3D 爱心外缘，避免被粒子埋住
+            this.posHeart.multiplyScalar(1.12);
+            this.posHeart.z += this.posHeart.z >= 0 ? 1.4 : -1.4;
             this.posTree.set(0, 0, 0);
             return;
         }
 
         const h = CONFIG.particles.treeHeight;
-        let t = Math.pow(Math.random(), 0.8);
+        const t = Math.pow(Math.random(), 0.8);
         const y = t * h - h / 2;
 
         const rMax = Math.max(CONFIG.particles.treeRadius * (1.0 - t), 0.5);
@@ -90,32 +84,33 @@ export class Particle {
         );
     }
 
-    update(dt, mode, focusTargetMesh) {
+    update(dt, mode, focusTargetMesh, ornamentVisibility = 1, audioEnergy = 0) {
         const isFocused = mode === 'FOCUS' && this.mesh === focusTargetMesh;
 
         let target;
         if (isFocused) {
-            // 把世界坐标换算回 mainGroup 的局部坐标，这样树怎么转照片都停在镜头前
             _invMatrix.copy(mainGroup.matrixWorld).invert();
             target = _tmpTarget.copy(FOCUS_WORLD_POS).applyMatrix4(_invMatrix);
+        } else if (mode === 'HEART') {
+            target = this.posHeart;
         } else if (mode === 'SCATTER' || mode === 'FOCUS') {
             target = this.posScatter;
         } else {
             target = this.posTree;
         }
 
-        this.mesh.position.lerp(target, damp(isFocused ? 5.0 : 2.0, dt));
+        this.mesh.position.lerp(target, damp(isFocused ? 5.0 : 2.3, dt));
 
         if (mode === 'SCATTER') {
             this.mesh.rotation.x += this.spinSpeed.x * dt;
             this.mesh.rotation.y += this.spinSpeed.y * dt;
             this.mesh.rotation.z += this.spinSpeed.z * dt;
-        } else if (mode === 'TREE') {
+        } else if (mode === 'TREE' || mode === 'HEART') {
             if (this.type === 'PHOTO') {
                 this.mesh.lookAt(0, this.mesh.position.y, 0);
                 this.mesh.rotateY(Math.PI);
             } else {
-                const k = damp(1.0, dt);
+                const k = damp(1.2, dt);
                 this.mesh.rotation.x = THREE.MathUtils.lerp(this.mesh.rotation.x, 0, k);
                 this.mesh.rotation.z = THREE.MathUtils.lerp(this.mesh.rotation.z, 0, k);
                 this.mesh.rotation.y += 0.5 * dt;
@@ -124,7 +119,8 @@ export class Particle {
 
         if (isFocused) this.mesh.lookAt(camera.position);
 
-        this.mesh.scale.lerp(_tmpScale.setScalar(this.targetScale(mode, isFocused)), damp(4, dt));
+        const goalScale = this.targetScale(mode, isFocused, ornamentVisibility, audioEnergy);
+        this.mesh.scale.lerp(_tmpScale.setScalar(goalScale), damp(4.5, dt));
 
         if (this.instanced) {
             this.mesh.updateMatrix();
@@ -132,20 +128,37 @@ export class Particle {
         }
     }
 
-    targetScale(mode, isFocused) {
+    targetScale(mode, isFocused, ornamentVisibility, audioEnergy) {
         if (this.isDust) {
-            // 金尘只在散开时出现，聚成树时缩到 0 藏起来
             if (mode === 'TREE') return 0;
-            return this.baseScale * (0.8 + 0.4 * Math.sin(clock.elapsedTime * 4 + this.mesh.id));
+            return this.baseScale * (0.8 + 0.4 * Math.sin(clock.elapsedTime * 4 + this.mesh.id)) * (1 + audioEnergy * 0.35);
         }
-        if (mode === 'SCATTER' && this.type === 'PHOTO') return this.baseScale * 2.5;
-        if (mode === 'FOCUS') return isFocused ? 4.5 : this.baseScale * 0.8;
-        return this.baseScale;
+        if (this.type === 'PHOTO') {
+            if (mode === 'FOCUS') {
+                if (isFocused) {
+                    const groupScale = Math.max(0.55, mainGroup.scale.x);
+                    return 4.5 / groupScale;
+                }
+                return this.baseScale * 0.78;
+            }
+            if (mode === 'SCATTER') return this.baseScale * 2.5;
+            if (mode === 'HEART') return this.baseScale * 1.15;
+            return this.baseScale;
+        }
+        // 纯星尘风格将实体装饰方块平滑缩至 0
+        if (ornamentVisibility <= 0.001) return 0;
+        const beat = 1 + audioEnergy * 0.18;
+        if (mode === 'FOCUS') return this.baseScale * ornamentVisibility * 0.75 * beat;
+        return this.baseScale * ornamentVisibility * beat;
     }
 }
 
 /** 每帧更新全部粒子，最后统一提交实例矩阵。 */
-export function updateParticles(dt, mode, focusTarget) {
-    for (const p of particleSystem) p.update(dt, mode, focusTarget);
-    for (const m of instancedMeshes) m.instanceMatrix.needsUpdate = true;
+export function updateParticles(dt, mode, focusTarget, ornamentVisibility = 1, audioEnergy = 0) {
+    for (const p of particleSystem) {
+        p.update(dt, mode, focusTarget, ornamentVisibility, audioEnergy);
+    }
+    for (const m of instancedMeshes) {
+        m.instanceMatrix.needsUpdate = true;
+    }
 }

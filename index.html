@@ -3,23 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Grand Luxury Tree · 手势控制 3D 圣诞树</title>
-    <meta name="description" content="用手势和照片点亮的 3D 粒子圣诞树，基于 Three.js 与 MediaPipe。">
-    <meta name="theme-color" content="#050d1a">
+    <title>星愿圣诞树 · 多风格 3D 粒子手势互动</title>
+    <meta name="description" content="内置 10 种浪漫风格的 3D 粒子圣诞树，支持多手势控制、照片挂载、烟花许愿与八音盒律动。">
+    <meta name="theme-color" content="#030308">
 
-    <!-- 分享到社交平台时的预览卡片 -->
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Grand Luxury Tree · 手势控制 3D 圣诞树">
-    <meta property="og:description" content="挥挥手就能让这棵粒子圣诞树炸裂成星云，还能把你的照片挂上去。Three.js + MediaPipe，纯前端。">
-    <meta property="og:url" content="https://timo8848.github.io/gesture-Christmas_tree-3d_with_photo/">
-    <meta property="og:image" content="https://timo8848.github.io/gesture-Christmas_tree-3d_with_photo/assets/og-image.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
+    <meta property="og:title" content="星愿圣诞树 · 多风格 3D 粒子手势互动">
+    <meta property="og:description" content="10 种高颜值圣诞树风格、9 种手势彩蛋、可挂载专属照片并导出中文祝福海报。">
     <meta name="twitter:card" content="summary_large_image">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&display=swap">
     <link rel="stylesheet" href="css/style.css">
 
     <script type="importmap">
@@ -36,69 +31,146 @@
 
     <div id="loader">
         <div class="spinner"></div>
-        <div class="loader-text">Loading Memories</div>
+        <div class="loader-text">正在点亮星光回忆…</div>
     </div>
 
     <div id="canvas-container"></div>
 
     <div id="ui-layer">
-        <h1>Merry Christmas</h1>
+        <div class="title-wrap">
+            <h1 id="main-title" title="连点三次可开关圣诞倒计时">圣诞快乐</h1>
+            <div id="countdown-bar" hidden></div>
+        </div>
 
         <div class="controls-wrapper">
             <div class="btn-group">
                 <label class="upload-btn">
-                    Select Folder
-                    <input type="file" id="folder-input" webkitdirectory directory multiple>
-                </label>
-
-                <label class="upload-btn">
-                    Select Files
+                    上传照片
                     <input type="file" id="file-input" multiple accept="image/*">
+                </label>
+                <label class="upload-btn">
+                    导入文件夹
+                    <input type="file" id="folder-input" webkitdirectory directory multiple>
                 </label>
             </div>
             <div class="btn-group">
-                <button class="upload-btn" id="save-btn" type="button">Save Image</button>
-                <button class="upload-btn" id="help-btn" type="button">Controls</button>
+                <button class="upload-btn" id="music-btn" type="button">八音盒</button>
+                <button class="upload-btn btn-compact" id="music-next-btn" type="button" title="切换八音盒曲目">换曲</button>
+                <button class="upload-btn" id="firework-btn" type="button">放烟花</button>
+                <button class="upload-btn" id="heart-btn" type="button">爱心彩蛋</button>
+            </div>
+            <div class="btn-group">
+                <button class="upload-btn" id="settings-btn" type="button">祝福与设置</button>
+                <button class="upload-btn" id="save-btn" type="button">保存纪念图</button>
+                <button class="upload-btn" id="help-btn" type="button">操作指南</button>
             </div>
             <p class="hint-text">
-                拖拽旋转 · 滚轮缩放<br>
-                H 隐藏界面 · T 聚成树 · S 散开 · D 调试
+                拖拽旋转 · 滚轮缩放 · 点击照片或顶星<br>
+                1-0 切风格 · 空格 聚散 · H 隐藏界面
             </p>
+        </div>
+
+        <!-- 聚焦照片时的快捷切图栏 -->
+        <div id="focus-bar" hidden>
+            <button class="dock-pill" id="focus-prev" type="button">‹ 上一张</button>
+            <button class="dock-pill" id="focus-exit" type="button">返回圣诞树</button>
+            <button class="dock-pill" id="focus-next" type="button">下一张 ›</button>
+        </div>
+
+        <!-- 底部 10 套风格切换坞 -->
+        <div id="style-dock" aria-label="圣诞树风格切换"></div>
+    </div>
+
+    <!-- 树顶许愿签卡片 -->
+    <div id="wish-card" hidden></div>
+
+    <!-- 轻提示气泡 -->
+    <div id="toast" aria-live="polite"></div>
+
+    <!-- 首次引导 / 操作指南弹窗 -->
+    <div id="onboarding" hidden>
+        <div class="onboarding-card">
+            <h2>星愿圣诞树 · 手势与玩法指南</h2>
+            <div class="guide-columns">
+                <div class="guide-col">
+                    <h3>单手与双手手势</h3>
+                    <ul class="gesture-list">
+                        <li><span class="gesture-emoji">✊</span><strong>握拳</strong><span>粒子收束聚合成圣诞树</span></li>
+                        <li><span class="gesture-emoji">🖐️</span><strong>张开手掌</strong><span>炸裂成星云并移动控制视角</span></li>
+                        <li><span class="gesture-emoji">🤏</span><strong>捏合手指</strong><span>抓取并放大一张回忆照片</span></li>
+                        <li><span class="gesture-emoji">✌️</span><strong>比耶剪刀手</strong><span>一键切换下一种风格与光波</span></li>
+                        <li><span class="gesture-emoji">👍</span><strong>竖大拇指</strong><span>在夜空绽放烟花与流星雨</span></li>
+                        <li><span class="gesture-emoji">☝️</span><strong>单指划动</strong><span>化作魔法仙女棒划出星轨</span></li>
+                        <li><span class="gesture-emoji">👌</span><strong>OK 手势</strong><span>开关灯光节拍律动模式</span></li>
+                        <li><span class="gesture-emoji">🫶</span><strong>双手比心</strong><span>触发 3D 跳动星光爱心彩蛋</span></li>
+                        <li><span class="gesture-emoji">👏</span><strong>击掌 / 拉扯</strong><span>击掌发极光烟花 · 双手缩放大小</span></li>
+                    </ul>
+                </div>
+                <div class="guide-col">
+                    <h3>键鼠直控与趣味巧思</h3>
+                    <ul class="shortcut-list">
+                        <li><strong>鼠标点击照片</strong><span>直接放大欣赏，方向键切换</span></li>
+                        <li><strong>点击树顶星星</strong><span>倾泻星辰瀑布并抽选祝福签</span></li>
+                        <li><strong>滑动鼠标/手指</strong><span>在空中留下星尘光迹轻拨粒子</span></li>
+                        <li><strong>连点标题 3 次</strong><span>显示 / 隐藏圣诞节倒计时</span></li>
+                        <li><strong>数字键 1–9 / 0</strong><span>秒切 10 种不同风格圣诞树</span></li>
+                        <li><strong><kbd>空格</kbd> / <kbd>T</kbd> / <kbd>S</kbd></strong><span>在树形与星云间切换形态</span></li>
+                        <li><strong><kbd>F</kbd> / <kbd>L</kbd> / <kbd>W</kbd></strong><span>随机看照片 / 爱心彩蛋 / 放烟花</span></li>
+                        <li><strong><kbd>M</kbd> / <kbd>P</kbd> / <kbd>H</kbd></strong><span>八音盒 / 灯光秀 / 纯净壁纸模式</span></li>
+                        <li><strong><kbd>D</kbd></strong><span>显示手势识别实时调试数值</span></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="onboarding-note">
+                没有摄像头也能完整体验所有风格、照片挂载、烟花许愿与八音盒律动。
+            </p>
+            <button class="upload-btn onboarding-start" id="onboarding-close" type="button">开始点亮圣诞树</button>
         </div>
     </div>
 
-    <!-- 首次进入的引导：不讲清楚要做什么手势，用户开了摄像头也只会发愣 -->
-    <div id="onboarding" hidden>
-        <div class="onboarding-card">
-            <h2>用手势控制这棵树</h2>
-            <ul class="gesture-list">
-                <li>
-                    <span class="gesture-emoji">✊</span>
-                    <strong>握拳</strong>
-                    <span>粒子聚合成圣诞树</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🖐️</span>
-                    <strong>张开手掌</strong>
-                    <span>炸裂成星云，左右移动手掌转动视角</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🤏</span>
-                    <strong>捏合手指</strong>
-                    <span>随机抓一张照片放大到眼前</span>
-                </li>
-            </ul>
-            <p class="onboarding-note">
-                没有摄像头也能玩：拖拽旋转、滚轮缩放，<kbd>T</kbd> / <kbd>S</kbd> 切换形态。
-            </p>
-            <button class="upload-btn onboarding-start" id="onboarding-close" type="button">开始</button>
+    <!-- 专属祝福与设置弹窗 -->
+    <div id="settings-modal" hidden>
+        <div class="onboarding-card settings-card">
+            <h2>专属祝福与互动设置</h2>
+            <div class="setting-row">
+                <label for="input-greeting">顶部中文祝福标题</label>
+                <div class="setting-input-group">
+                    <input type="text" id="input-greeting" maxlength="24" placeholder="输入你想展示的圣诞祝福">
+                    <button class="upload-btn btn-compact" id="reset-greeting-btn" type="button">恢复默认</button>
+                </div>
+            </div>
+            <label class="setting-toggle">
+                <input type="checkbox" id="toggle-watermark" checked>
+                <span>导出纪念图时显示右下角中文风格署名</span>
+            </label>
+            <label class="setting-toggle">
+                <input type="checkbox" id="toggle-twohands" checked>
+                <span>启用双手彩蛋识别（双手比心 / 击掌 / 缩放）</span>
+            </label>
+            <label class="setting-toggle">
+                <input type="checkbox" id="toggle-countdown">
+                <span>顶部显示圣诞节实时倒计时</span>
+            </label>
+            <label class="setting-toggle">
+                <input type="checkbox" id="toggle-party">
+                <span>开启灯光节拍派对律动</span>
+            </label>
+            <div class="setting-actions">
+                <button class="upload-btn" id="toggle-mic" type="button">开启麦克风吹雪</button>
+                <label class="upload-btn">
+                    上传本地音乐
+                    <input type="file" id="audio-input" accept="audio/*">
+                </label>
+                <button class="upload-btn" id="copy-share-btn" type="button">复制分享链接</button>
+            </div>
+            <button class="upload-btn onboarding-start" id="settings-close" type="button">完成</button>
         </div>
     </div>
 
     <div id="webcam-wrapper">
         <video id="webcam" autoplay playsinline muted></video>
-        <div id="debug-info">—</div>
-        <div id="status-info">Initializing…</div>
+        <div id="debug-info">等待识别手部…</div>
+        <div id="status-info">正在初始化…</div>
     </div>
 
     <script type="module" src="js/main.js"></script>
