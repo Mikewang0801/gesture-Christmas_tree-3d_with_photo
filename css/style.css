@@ -1035,6 +1035,7 @@ kbd {
 .tier-card { display: flex; flex-direction: column; gap: 3px; padding: 10px; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; background: rgba(255,255,255,.05); font-size: 12px; line-height: 1.45; }
 .tier-card strong { font-size: 13px; color: var(--theme-title-top); }
 .tier-card-featured { border-color: rgba(255,215,150,.55); background: rgba(255,215,150,.10); }
+.tier-count { margin-top: 4px; font-size: 11px; opacity: .75; }
 .entitlement-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.10); }
 .entitlement-block h4 { margin: 0 0 8px; font-size: 13px; color: var(--theme-accent); }
 .entitlement-block .setting-input-group { margin-top: 8px; }

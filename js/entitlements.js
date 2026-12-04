@@ -65,7 +65,26 @@ export function showLocked(feature = '这个功能') {
 
 export async function initEntitlements(changeHandler) {
     onChange = changeHandler;
+    void refreshTierCounts();
     await refreshEntitlement();
+}
+
+export async function refreshTierCounts() {
+    const nodes = document.querySelectorAll('[data-tier-count]');
+    if (!nodes.length) return;
+    try {
+        const res = await fetch('/api/stats', { cache: 'no-store' });
+        if (!res.ok) throw new Error('stats failed');
+        const data = await res.json();
+        nodes.forEach((node) => {
+            const tier = node.dataset.tierCount;
+            const users = data.users?.[tier] ?? 0;
+            const devices = data.devices?.[tier] ?? 0;
+            node.textContent = `用户 ${users} 人 · 设备 ${devices} 台`;
+        });
+    } catch {
+        nodes.forEach((node) => { node.textContent = ''; });
+    }
 }
 
 export async function refreshEntitlement() {
