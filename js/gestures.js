@@ -16,6 +16,10 @@ const ERROR_LIMIT = 30;
 
 let handLandmarker = null;
 let video = null;
+let cameraStream = null;
+let predicting = false;
+let resuming = false;
+let lifecycleBound = false;
 let lastVideoTime = -1;
 let consecutiveErrors = 0;
 let gestureActions = {};
@@ -28,21 +32,103 @@ let recentMaxPalmDist = 0;
 let recentMaxAt = 0;
 let pinchWasActive = false;
 
+function streamAlive() {
+    return cameraStream?.getVideoTracks().some((track) => track.readyState === 'live');
+}
+
+function ensurePrediction() {
+    if (predicting) return;
+    predicting = true;
+    requestAnimationFrame(predictWebcam);
+}
+
+function attachStream(stream) {
+    cameraStream = stream;
+    video.srcObject = stream;
+    stream.getVideoTracks().forEach((track) => track.addEventListener('ended', handleTrackEnded));
+    video.play?.().catch(() => {});
+    ensurePrediction();
+    setStatus('摄像头已开启，伸手试试吧');
+}
+
+function showCameraStartButton() {
+    const btn = document.getElementById('camera-start');
+    if (!btn) return;
+    btn.hidden = false;
+    btn.disabled = false;
+    btn.textContent = '开启摄像头玩手势';
+}
+
+async function acquireCamera(statusText) {
+    setStatus(statusText);
+    return navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+    });
+}
+
+async function resumeCamera() {
+    if (!handLandmarker || resuming) return;
+    if (streamAlive()) {
+        video.play?.().catch(() => {});
+        ensurePrediction();
+        return;
+    }
+    resuming = true;
+    try {
+        attachStream(await acquireCamera('正在恢复摄像头…'));
+    } catch (err) {
+        console.warn('[tree] 摄像头恢复失败', err);
+        disableWebcamUI('摄像头已断开 · 点按钮重新开启');
+        showCameraStartButton();
+    } finally {
+        resuming = false;
+    }
+}
+
+function handleTrackEnded() {
+    if (!document.hidden) resumeCamera();
+}
+
+function bindLifecycleResume() {
+    if (lifecycleBound) return;
+    lifecycleBound = true;
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) resumeCamera();
+    });
+    window.addEventListener('pageshow', resumeCamera);
+}
+
 export async function initGestures(actions = {}) {
     gestureActions = actions;
     video = document.getElementById('webcam');
+    bindLifecycleResume();
 
     if (!navigator.mediaDevices?.getUserMedia) {
         disableWebcamUI('浏览器不支持摄像头 · 鼠标键盘照常可用');
         return false;
     }
 
+    // 模型已加载过（切后台回来、流断开重连）：只恢复摄像头，不重新加载模型。
+    if (handLandmarker) {
+        try {
+            if (streamAlive()) {
+                video.play?.().catch(() => {});
+                ensurePrediction();
+                setStatus('摄像头已开启，伸手试试吧');
+            } else {
+                attachStream(await acquireCamera('正在恢复摄像头…'));
+            }
+            return true;
+        } catch (err) {
+            console.warn('[tree] 摄像头恢复失败', err);
+            disableWebcamUI('摄像头已断开 · 点按钮重新开启');
+            return false;
+        }
+    }
+
     let stream;
     try {
-        setStatus('正在请求摄像头权限…');
-        stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
-        });
+        stream = await acquireCamera('正在请求摄像头权限…');
     } catch (err) {
         console.warn('[tree] 摄像头不可用', err);
         if (err?.name === 'NotAllowedError') {
@@ -71,9 +157,7 @@ export async function initGestures(actions = {}) {
         return false;
     }
 
-    video.srcObject = stream;
-    video.addEventListener('loadeddata', predictWebcam, { once: true });
-    setStatus('摄像头已开启，伸手试试吧');
+    attachStream(stream);
     return true;
 }
 

@@ -433,6 +433,7 @@ function boot() {
         cameraStart.textContent = '正在请求摄像头权限…';
         const ok = await initGestures(actions);
         if (ok) {
+            gesturesStarting = false;
             cameraStart.hidden = true;
         } else {
             gesturesStarting = false;
