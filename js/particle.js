@@ -10,9 +10,6 @@ const _tmpScale = new THREE.Vector3();
 const _tmpTarget = new THREE.Vector3();
 const _invMatrix = new THREE.Matrix4();
 
-/** FOCUS 模式下被选中照片飞到的位置（世界坐标）。 */
-const FOCUS_WORLD_POS = new THREE.Vector3(0, 2, 35);
-
 export const particleSystem = [];
 export const instancedMeshes = [];
 
@@ -90,7 +87,8 @@ export class Particle {
         let target;
         if (isFocused) {
             _invMatrix.copy(mainGroup.matrixWorld).invert();
-            target = _tmpTarget.copy(FOCUS_WORLD_POS).applyMatrix4(_invMatrix);
+            const distance = Math.max(15, 10 / camera.aspect);
+            target = _tmpTarget.set(0, 0, -distance).applyMatrix4(camera.matrixWorld).applyMatrix4(_invMatrix);
         } else if (mode === 'HEART') {
             target = this.posHeart;
         } else if (mode === 'SCATTER' || mode === 'FOCUS') {

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG, STATE } from './config.js';
-import { mainGroup, renderer } from './scene.js';
+import { camera, mainGroup, renderer } from './scene.js';
 import { computeTreePoint } from './themes.js';
 import { damp, sampleHeartPoint } from './utils.js';
 
@@ -343,7 +343,7 @@ export function updateStardust(dt, mode, audioEnergy = 0) {
     u.uScatterMix.value = scatterMix;
     u.uHeartMix.value = heartMix;
     u.uOpacity.value = THREE.MathUtils.lerp(u.uOpacity.value, targetOpacity, damp(4.0, dt));
-    u.uSizeScale.value = THREE.MathUtils.lerp(u.uSizeScale.value, targetSizeScale, damp(4.0, dt));
+    u.uSizeScale.value = THREE.MathUtils.lerp(u.uSizeScale.value, targetSizeScale * camera.zoom, damp(4.0, dt));
     u.uScanEnabled.value = scanEnabled;
     u.uPartyBoost.value = STATE.partyMode ? 1.0 : 0.0;
     u.uAudioEnergy.value = audioEnergy;

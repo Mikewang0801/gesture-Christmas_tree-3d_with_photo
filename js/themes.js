@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 
-export const DEFAULT_THEME_ID = 'pink-stardust';
+export const DEFAULT_THEME_ID = 'aurora-ice';
 
 export const THEMES = [
     {
@@ -75,29 +75,30 @@ export const THEMES = [
     },
     {
         id: 'aurora-ice',
-        name: '冰晶极光',
-        shortTag: '北欧极夜',
+        name: '极光礼物夜',
+        shortTag: '雪山极光与圣诞礼盒',
+        winterNight: true,
         defaultGreeting: '冬日星愿',
         swatches: ['#e8fbff', '#7ce8ff', '#58f2c8', '#a6b8ff'],
         bg: 0x040e1c,
         fog: 0x040e1c,
         fogDensity: 0.013,
-        cssAccent: '#7ce8ff',
-        cssGlow: 'rgba(124, 232, 255, 0.48)',
-        cssTitleTop: '#f0fcff',
-        cssTitleBottom: '#6ef3d6',
+        cssAccent: '#e6d5b3',
+        cssGlow: 'rgba(125, 215, 209, 0.52)',
+        cssTitleTop: '#fff4dd',
+        cssTitleBottom: '#e6cc9a',
         bloom: { threshold: 0.56, strength: 0.55, radius: 0.46 },
         lights: { ambient: 0xdff8ff, inner: 0x58f2c8, spotA: 0x7ce8ff, spotB: 0x8f9bff, fill: 0xcff7ff },
-        frameColor: 0x8be9ff,
+        frameColor: 0xf1d6a5,
         shape: 'ribbon',
-        topper: 'snowflake',
-        topperColor: 0xe8fbff,
-        topperEmissive: 0x68e8ff,
+        topper: 'star',
+        topperColor: 0xfff0c7,
+        topperEmissive: 0xecc77f,
         stardustOpacity: 0.95,
         stardustSizeScale: 1.04,
         ornamentVisibility: 0.3,
         ornamentPalette: { box: 0x1b4d6e, gold: 0xaef6ff, sphere: 0x76f7d4, red: 0xa2b6ff },
-        halo: { enabled: true, color: 0x6ef0ff, innerR: 6.8, outerR: 16.0, tiltX: 0, tiltZ: 0 },
+        halo: { enabled: false, color: 0x6ef0ff, innerR: 6.8, outerR: 16.0, tiltX: 0, tiltZ: 0 },
         scanWave: false,
         falling: { type: 'snow', color: 0xdaf8ff, size: 0.44, speedScale: 0.88, rise: false, opacity: 0.88 },
         fireworkColors: [0x7ce8ff, 0x58f2c8, 0xb8bfff, 0xffffff],

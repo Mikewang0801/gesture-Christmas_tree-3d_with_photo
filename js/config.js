@@ -5,7 +5,7 @@
 
 export const CONFIG = {
     colors: {
-        bg: 0x030308,            // 默认粉白星尘纯黑夜空
+        bg: 0x030308,
         fog: 0x030308,
         champagneGold: 0xffd966,
         deepGreen: 0x03180a,
@@ -40,7 +40,11 @@ export const CONFIG = {
     },
 
     photos: {
-        maxCount: 10,            // 每棵树最多挂载的照片数
+        maxCount: 50,            // 相册累计导入上限
+        visibleCount: 12,        // 每批挂在树上的相框数
+        rotateSeconds: 20,
+        posterCount: 10,
+        clipCount: 8,
         loops: 3,                // 照片沿树身螺旋绕几圈
         placeholderCount: 5,     // 一张照片都加载不到时挂几张占位图
     },
@@ -76,13 +80,12 @@ export const CONFIG = {
 /** 运行时状态，模块之间共享读写。 */
 export const STATE = {
     mode: 'TREE',                  // TREE | SCATTER | FOCUS | HEART
-    themeId: 'pink-stardust',
+    themeId: 'aurora-ice',
     greeting: '圣诞快乐',
     showWatermark: true,
     partyMode: false,
     twoHandsEnabled: true,
     focusTarget: null,
-    focusIndex: -1,
     hand: { detected: false, x: 0, y: 0 },
     rotation: { x: 0, y: 0 },
     scaleFactor: 1.0,

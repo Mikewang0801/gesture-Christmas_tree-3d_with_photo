@@ -34,7 +34,11 @@ import {
     focusPhotoByMesh,
     focusRandomPhoto,
     focusPhotoByStep,
+    updatePhotoFocus,
+    updatePhotoRotation,
 } from './photos.js';
+import { openAlbum } from './album.js';
+import { applyWinterNight, giftGroup, initWinterNight, updateWinterNight } from './winter-night.js';
 import {
     initEffects,
     spawnFireworks,
@@ -89,6 +93,7 @@ const localHit = new THREE.Vector3();
 let pointerActiveUntil = 0;
 let lastTrailAt = 0;
 const memorialDialog = document.getElementById('memorial-dialog');
+const albumDialog = document.getElementById('album-dialog');
 
 function parseUrlParams() {
     const params = new URLSearchParams(location.search);
@@ -114,6 +119,7 @@ function selectTheme(themeId, silent = false) {
     STATE.themeId = theme.id;
 
     applySceneTheme(theme);
+    applyWinterNight(theme);
     applyStardustTheme(theme);
     applyTreeTheme(theme);
     applySnowTheme(theme);
@@ -168,7 +174,6 @@ const actions = {
         if (STATE.mode === 'FOCUS') {
             focusPhotoByStep(1);
         } else {
-            STATE.mode = 'FOCUS';
             focusRandomPhoto();
         }
         syncModeUI(STATE.mode);
@@ -291,6 +296,7 @@ function setupPointerInteractions() {
         raycaster.setFromCamera(pointerNDC, camera);
 
         const targets = [...photoMeshGroup.children];
+        if (giftGroup.visible) targets.push(giftGroup);
         const topper = getTopperGroup();
         if (topper && topper.visible) targets.push(topper);
 
@@ -302,14 +308,11 @@ function setupPointerInteractions() {
                     triggerWish();
                     return;
                 }
-                if (obj.userData?.isPhoto) {
-                    focusPhotoByMesh(obj);
-                    syncModeUI('FOCUS');
-                    showToast('已放大回忆照片 · 点击空白处返回');
+                if (obj.userData?.giftIndex !== undefined) {
+                    openAlbum(obj.userData.giftIndex);
                     return;
                 }
-                if (obj.userData?.photoGroup) {
-                    focusPhotoByMesh(obj.userData.photoGroup);
+                if (focusPhotoByMesh(obj)) {
                     syncModeUI('FOCUS');
                     showToast('已放大回忆照片 · 点击空白处返回');
                     return;
@@ -377,7 +380,9 @@ function boot() {
     });
 
     initScene();
+    initWinterNight();
     applySceneTheme(initialTheme, true);
+    applyWinterNight(initialTheme);
 
     createStardust(initialTheme);
     createTree(initialTheme);
@@ -408,7 +413,7 @@ function animate() {
 
     const dt = Math.min(clock.getDelta(), 0.1);
     // 静止背景，优先把渲染资源留给纪念作品预览和录制。
-    if (memorialDialog.open) return;
+    if (memorialDialog.open || albumDialog.open) return;
 
     STATE.audioEnergy = updateAudioEnergy(dt);
     STATE.windBurst = Math.max(0, STATE.windBurst - dt * 0.65);
@@ -432,6 +437,9 @@ function animate() {
     updateRotation(dt);
     mainGroup.updateMatrixWorld(true);
 
+    updatePhotoRotation(dt);
+    updatePhotoFocus();
+    updateWinterNight(dt, clock.elapsedTime);
     updateSceneThemeLerp(dt, STATE.audioEnergy);
     updateStardust(dt, STATE.mode, STATE.audioEnergy);
     updateParticles(dt, STATE.mode, STATE.focusTarget, getOrnamentVisibility(), STATE.audioEnergy);

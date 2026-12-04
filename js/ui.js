@@ -4,7 +4,8 @@
  */
 import { CONFIG, STATE } from './config.js';
 import { THEMES, getThemeById } from './themes.js';
-import { handleImageUpload } from './photos.js';
+import { getPhotoPage, handleImageUpload, setPhotoPage } from './photos.js';
+import { initAlbum } from './album.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
 import { initMemorial } from './memorial.js';
@@ -61,6 +62,7 @@ export function initUI(actions = {}) {
     micBtn = document.getElementById('toggle-mic');
 
     buildStyleDock();
+    initAlbum(() => syncModeUI(STATE.mode));
     bindButtons(initMemorial());
     bindSettings();
     setupTitleTripleClick();
@@ -106,13 +108,32 @@ function buildStyleDock() {
 
 function bindButtons(refreshMemorial) {
     const maxPhotos = CONFIG.photos.maxCount;
-    document.getElementById('photo-limit').textContent = `（最多 ${maxPhotos} 张）`;
-    const importPhotos = (event) => handleImageUpload(event, (count, capped) => {
-        const added = count > 0 ? `已挂上 ${count} 张照片` : '未能读取所选照片';
-        const limit = `每棵树最多 ${maxPhotos} 张照片`;
-        showToast(capped ? (count > 0 ? `${added} · ${limit}` : limit) : added);
+    const quota = document.getElementById('photo-limit');
+    const pageButton = document.getElementById('photo-page-btn');
+    function syncPhotos() {
+        const { count, page, pages } = getPhotoPage();
+        quota.textContent = ` ${count}/${maxPhotos}`;
+        pageButton.hidden = pages < 2;
+        pageButton.textContent = `换一组 · ${page + 1}/${pages}`;
+        syncModeUI(STATE.mode);
         refreshMemorial();
+    }
+    document.addEventListener('photoschange', syncPhotos);
+    syncPhotos();
+    pageButton.addEventListener('click', () => {
+        uiActions.setMode?.('TREE');
+        setPhotoPage(getPhotoPage().page + 1);
     });
+
+    const importPhotos = async (event) => {
+        const { added, failed, skipped } = await handleImageUpload(event);
+        const count = getPhotoPage().count;
+        const messages = [`已导入 ${added} 张 · ${count}/${maxPhotos}`];
+        if (failed) messages.push(`${failed} 张无法读取`);
+        if (skipped) messages.push(`相册已满，跳过 ${skipped} 张`);
+        if (!added && !failed && !skipped) messages.push('请选择可读取的图片');
+        showToast(messages.join(' · '), 3400);
+    };
     document.getElementById('file-input')?.addEventListener('change', importPhotos);
     document.getElementById('folder-input')?.addEventListener('change', importPhotos);
 
@@ -382,7 +403,7 @@ async function onSave(e) {
 /* ---------- 快捷键 ---------- */
 
 function onKeyDown(e) {
-    if (document.getElementById('memorial-dialog').open) return;
+    if (document.querySelector('dialog[open]')) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (isDemoMode()) return;
@@ -399,6 +420,7 @@ function onKeyDown(e) {
     }
 
     if (e.key === ' ') {
+        if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
         e.preventDefault();
         noteTreeInteraction();
         uiActions.setMode?.(STATE.mode === 'TREE' ? 'SCATTER' : 'TREE');

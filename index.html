@@ -52,6 +52,8 @@
                     导入文件夹
                     <input type="file" id="folder-input" webkitdirectory directory multiple>
                 </label>
+                <button class="upload-btn" id="album-btn" type="button">回忆相册</button>
+                <button class="upload-btn" id="photo-page-btn" type="button" hidden>换一组照片</button>
             </div>
             <div class="btn-group">
                 <button class="upload-btn" id="music-btn" type="button">八音盒</button>
@@ -64,7 +66,7 @@
                 <button class="upload-btn" id="help-btn" type="button">操作指南</button>
             </div>
             <p class="hint-text">
-                拖拽旋转 · 滚轮缩放 · 点击照片或顶星<br>
+                拖拽旋转 · 滚轮缩放 · 点击照片、顶星或礼盒<br>
                 1-0 切风格 · 空格 聚散 · H 隐藏界面
             </p>
             <section class="memorial-panel" aria-labelledby="memorial-panel-title">
@@ -127,6 +129,7 @@
                     <ul class="shortcut-list">
                         <li><strong>鼠标点击照片</strong><span>直接放大欣赏，方向键切换</span></li>
                         <li><strong>点击树顶星星</strong><span>倾泻星辰瀑布并抽选祝福签</span></li>
+                        <li><strong>点击树下礼盒</strong><span>在极光礼物夜打开一组回忆照片</span></li>
                         <li><strong>滑动鼠标/手指</strong><span>在空中留下星尘光迹轻拨粒子</span></li>
                         <li><strong>连点标题 3 次</strong><span>显示 / 隐藏圣诞节倒计时</span></li>
                         <li><strong>数字键 1–9 / 0</strong><span>秒切 10 种不同风格圣诞树</span></li>
@@ -182,6 +185,20 @@
             <button class="upload-btn onboarding-start" id="settings-close" type="button">完成</button>
         </div>
     </div>
+
+    <dialog id="album-dialog" aria-labelledby="album-title">
+        <header class="album-heading">
+            <h2 id="album-title">回忆相册</h2>
+            <button class="upload-btn" id="album-close" type="button" autofocus>关闭</button>
+        </header>
+        <p id="album-status" role="status"></p>
+        <div class="album-tools" id="album-gift-tools" hidden>
+            <button class="upload-btn" id="album-next-gift" type="button">下一组照片</button>
+            <button class="upload-btn" id="album-show-all" type="button">查看全部照片</button>
+        </div>
+        <p id="album-hint" hidden>相册顺序决定上树顺序。勾选照片可用于海报（最多 10 张）和短片（最多 8 张）。</p>
+        <ol id="album-photos" aria-label="相册照片"></ol>
+    </dialog>
 
     <dialog id="memorial-dialog" aria-labelledby="memorial-title">
         <header class="memorial-heading">

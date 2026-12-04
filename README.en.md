@@ -69,7 +69,9 @@ Detection works on **relative ratios** (normalised by the wrist-to-knuckle dista
 Two ways:
 
 **1. Upload in the page (easiest)**
-Use the photo or folder picker to import images. Each tree holds up to 10 photos total across both pickers. Sample images do not count towards the limit.
+Use the photo or folder picker to import up to 50 photos per tree. Sample images do not count toward the limit. The tree rotates through batches of up to 12 thumbnails. Open the album to view, reorder, or remove photos and choose which ones to use in keepsakes.
+
+The default Aurora Gift Night theme adds a snowy mountain backdrop, warm tree lights, and gifts that open batches of photos.
 
 **2. Drop them in `images/`**
 Put your photos in `images/`, then list the filenames in `images/manifest.json`:

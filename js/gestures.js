@@ -75,7 +75,7 @@ function disableWebcamUI(message) {
 function predictWebcam() {
     requestAnimationFrame(predictWebcam);
 
-    if (!handLandmarker || video.currentTime === lastVideoTime) return;
+    if (!handLandmarker || video.currentTime === lastVideoTime || document.querySelector('dialog[open]')) return;
     lastVideoTime = video.currentTime;
 
     try {

@@ -31,13 +31,17 @@ let fillLight = null;
 
 const _targetBg = new THREE.Color(CONFIG.colors.bg);
 const _targetFog = new THREE.Color(CONFIG.colors.fog);
+const backgroundColor = new THREE.Color(CONFIG.colors.bg);
+let backdropActive = false;
+const titlePanel = document.querySelector('.title-wrap');
+const controlsPanel = document.querySelector('.controls-wrapper');
 let _targetFogDensity = 0.012;
 
 export function initScene() {
     const container = document.getElementById('canvas-container');
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(CONFIG.colors.bg);
+    scene.background = backgroundColor;
     scene.fog = new THREE.FogExp2(CONFIG.colors.fog, 0.012);
 
     camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
@@ -58,6 +62,9 @@ export function initScene() {
     setupControls();
     setupPostProcessing();
 
+    const layoutObserver = new ResizeObserver(updateFraming);
+    layoutObserver.observe(titlePanel);
+    layoutObserver.observe(controlsPanel);
     window.addEventListener('resize', onResize);
 }
 
@@ -126,7 +133,7 @@ export function applySceneTheme(theme, immediate = false) {
     _targetFogDensity = theme.fogDensity;
 
     if (immediate && scene) {
-        scene.background.copy(_targetBg);
+        backgroundColor.copy(_targetBg);
         scene.fog.color.copy(_targetFog);
         scene.fog.density = _targetFogDensity;
     }
@@ -156,11 +163,17 @@ export function applySceneTheme(theme, immediate = false) {
     }
 }
 
+export function setSceneBackdrop(texture) {
+    scene.background = texture || backgroundColor;
+    backdropActive = Boolean(texture);
+    updateFraming();
+}
+
 /** 在主渲染循环中平滑过渡夜空背景、雾色与派对灯光脉冲。 */
 export function updateSceneThemeLerp(dt, audioEnergy = 0) {
     if (!scene) return;
     const k = damp(3.5, dt);
-    scene.background.lerp(_targetBg, k);
+    backgroundColor.lerp(_targetBg, k);
     scene.fog.color.lerp(_targetFog, k);
     scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, _targetFogDensity, k);
 
@@ -170,9 +183,31 @@ export function updateSceneThemeLerp(dt, audioEnergy = 0) {
     }
 }
 
+function updateFraming() {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    camera.aspect = width / height;
+    if (!backdropActive || camera.aspect >= 0.8) {
+        camera.zoom = 1;
+        camera.clearViewOffset();
+        return;
+    }
+
+    // 将默认取景中的树顶和礼盒留在标题与操作栏之间。
+    const defaultOffset = height * 0.187;
+    const defaultCenter = height / 2 - defaultOffset;
+    const frameTop = height * 0.065;
+    const frameBottom = height * 0.66;
+    const contentTop = Math.max(frameTop, titlePanel.getBoundingClientRect().bottom + 8);
+    const contentBottom = Math.min(frameBottom, controlsPanel.getBoundingClientRect().top - 14);
+    const scale = THREE.MathUtils.clamp((contentBottom - contentTop) / (frameBottom - frameTop), 0.1, 1);
+    const projectedTop = defaultCenter + (frameTop - defaultCenter) * scale;
+    camera.zoom = 0.72 * scale;
+    camera.setViewOffset(width, height, 0, defaultOffset + projectedTop - contentTop, width, height);
+}
+
 function onResize() {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
+    updateFraming();
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
 }

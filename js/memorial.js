@@ -1,5 +1,5 @@
-import { STATE } from './config.js';
-import { getMemorialPhotos } from './photos.js';
+import { CONFIG, STATE } from './config.js';
+import { getMemorialPhotos, loadMemorialPhotos } from './photos.js';
 import { drawPoster, drawClip, POSTER_SIZES } from './memorial-art.js';
 import { canRecordClip, playClip, recordClip } from './memorial-video.js';
 import { getThemeById } from './themes.js';
@@ -28,12 +28,16 @@ export function initMemorial() {
 
     date.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
+    function photoLimit() {
+        return mode === 'poster' ? CONFIG.photos.posterCount : CONFIG.photos.clipCount;
+    }
+
     function readDraft() {
         return {
             name: name.value.trim(),
             date: date.value,
             wish: wish.value.trim(),
-            photos: getMemorialPhotos(),
+            photos: getMemorialPhotos(photoLimit()),
             theme: getThemeById(STATE.themeId),
             watermark: STATE.showWatermark,
         };
@@ -78,7 +82,7 @@ export function initMemorial() {
         exportButton.disabled = !data.photos.length || !compatible;
         playButton.disabled = !data.photos.length;
         status.textContent = data.photos.length
-            ? `已使用树上的 ${data.photos.length} 张照片${poster ? ' · PNG' : ' · 竖屏 720 × 1280'}`
+            ? `已使用相册中的 ${data.photos.length} 张照片${poster ? ' · PNG' : ' · 竖屏 720 × 1280'}`
             : '请先在圣诞树上导入至少 1 张照片。';
         if (data.photos.length && !compatible) status.textContent = '当前浏览器可以预览短片，导出请使用支持视频录制的浏览器。';
     }
@@ -103,6 +107,8 @@ export function initMemorial() {
         exportButton.disabled = true;
         status.textContent = '正在生成高清海报…';
         try {
+            data.photos = await loadMemorialPhotos(photoLimit());
+            if (version !== draft || !dialog.open) return;
             const output = document.createElement('canvas');
             [output.width, output.height] = POSTER_SIZES[size.value];
             drawPoster(output, data);
@@ -143,6 +149,10 @@ export function initMemorial() {
         if (shouldRecord) clearDownload();
 
         try {
+            if (shouldRecord) {
+                data.photos = await loadMemorialPhotos(photoLimit());
+                if (playing !== controller) return;
+            }
             const playback = shouldRecord ? recordClip : playClip;
             const blob = await playback(canvas, data, controller.signal, (time) => { progress.value = time; });
             if (playing !== controller) return;
@@ -170,6 +180,8 @@ export function initMemorial() {
     document.getElementById('memorial-clip-btn').addEventListener('click', () => open('clip'));
     document.getElementById('memorial-close').addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => {
+        // close 事件可能在复用的弹窗重新打开后才派发。
+        if (dialog.open) return;
         stopVideo();
         clearDownload();
     });

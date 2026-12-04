@@ -1,6 +1,3 @@
-/**
- * 照片：加载、拍立得画框、沿树身螺旋排布，以及点击/按键聚焦切图。
- */
 import * as THREE from 'three';
 import { CONFIG, STATE } from './config.js';
 import { mainGroup } from './scene.js';
@@ -8,244 +5,312 @@ import { Particle, particleSystem } from './particle.js';
 import { createPlaceholderTexture } from './utils.js';
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const FRAME_GEO = new THREE.BoxGeometry(1.4, 1.4, 0.05);
+const FRAME_MAT = new THREE.MeshStandardMaterial({ metalness: 0.65, roughness: 0.3 });
+const THUMB_SIZE = 256;
+const DETAIL_SIZE = 1200;
 
 export const photoMeshGroup = new THREE.Group();
-const textureLoader = new THREE.TextureLoader();
+const entries = [];
+const mounted = new Map();
+const memorialSelection = new Set();
+let samples = [];
+let page = 0;
+let pageAge = 0;
+let importQueue = Promise.resolve();
+let detailMesh = null;
+let detailTexture = null;
 
-const FRAME_GEO = new THREE.BoxGeometry(1.4, 1.4, 0.05);
-const FRAME_MAT = new THREE.MeshStandardMaterial({
-    color: CONFIG.colors.champagneGold,
-    metalness: 0.78,
-    roughness: 0.24,
-});
-
-let layoutQueued = false;
-let currentAccentCss = '#f6b8d6';
-let placeholderCounter = 0;
-let nextPhotoOrder = 0;
-
-export function initPhotos(initialTheme) {
+export function initPhotos(theme) {
     mainGroup.add(photoMeshGroup);
-    if (initialTheme) {
-        applyPhotoTheme(initialTheme);
-    }
+    applyPhotoTheme(theme);
+    samples = Array.from({ length: CONFIG.photos.placeholderCount }, (_, index) => {
+        const texture = createPlaceholderTexture(index, theme.cssAccent);
+        const thumb = texture.image;
+        texture.dispose();
+        return { thumb };
+    });
+    renderPhotoPage();
 }
 
 export function applyPhotoTheme(theme) {
     FRAME_MAT.color.setHex(theme.frameColor);
-    currentAccentCss = theme.cssAccent;
 }
 
-export function photoCount() {
-    return photoMeshGroup.children.length;
+export function getAlbumPhotos() {
+    return entries.slice();
 }
 
-export function getPhotos() {
-    return particleSystem.filter((p) => p.type === 'PHOTO');
+function activePhotos() {
+    return entries.length ? entries : samples;
 }
 
-export function getMemorialPhotos() {
-    return photoMeshGroup.children
-        .filter((mesh) => !mesh.userData.isPlaceholder)
-        .sort((a, b) => a.userData.photoOrder - b.userData.photoOrder)
-        .map((mesh) => mesh.children[1].material.map.image);
+export function getPhotoPage() {
+    const count = entries.length;
+    const visible = CONFIG.photos.visibleCount;
+    return { page, count, visible, pages: Math.max(1, Math.ceil(count / visible)) };
 }
 
-export function focusPhotoByMesh(mesh) {
-    const photos = getPhotos();
-    const idx = photos.findIndex((p) => p.mesh === mesh);
-    if (idx < 0) return false;
-    STATE.mode = 'FOCUS';
-    STATE.focusTarget = mesh;
-    STATE.focusIndex = idx;
-    return true;
+export function setPhotoPage(index) {
+    const { pages } = getPhotoPage();
+    page = ((index % pages) + pages) % pages;
+    renderPhotoPage();
 }
 
-export function focusRandomPhoto() {
-    const photos = getPhotos();
-    if (!photos.length) return null;
-    if (photos.length === 1) {
-        STATE.focusIndex = 0;
-        STATE.focusTarget = photos[0].mesh;
-        return STATE.focusTarget;
+export function updatePhotoRotation(dt) {
+    if (STATE.mode !== 'TREE' || STATE.userControllingCamera || getPhotoPage().pages < 2) {
+        pageAge = 0;
+        return;
     }
-    let idx = Math.floor(Math.random() * photos.length);
-    if (photos[idx].mesh === STATE.focusTarget) {
-        idx = (idx + 1) % photos.length;
-    }
-    STATE.focusIndex = idx;
-    STATE.focusTarget = photos[idx].mesh;
-    return STATE.focusTarget;
+    pageAge += dt;
+    if (pageAge >= CONFIG.photos.rotateSeconds) setPhotoPage(page + 1);
 }
 
-export function focusPhotoByStep(delta = 1) {
-    const photos = getPhotos();
-    if (!photos.length) return null;
-    const base = STATE.focusIndex >= 0 ? STATE.focusIndex : 0;
-    const nextIdx = (base + delta + photos.length) % photos.length;
-    STATE.mode = 'FOCUS';
-    STATE.focusIndex = nextIdx;
-    STATE.focusTarget = photos[nextIdx].mesh;
-    return STATE.focusTarget;
-}
-
-export async function loadInitialPhotos() {
-    const local = await readManifest();
-
-    if (local.length) {
-        await Promise.all(local.slice(0, CONFIG.photos.maxCount).map((name) => loadPhoto(`./images/${name}`)));
-    } else {
-        await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhoto(url, true)));
-    }
-
-    if (photoCount() === 0) {
-        console.info('[tree] 未加载到照片，已自动生成中文占位拍立得。');
-        for (let i = 0; i < CONFIG.photos.placeholderCount; i++) {
-            addPhotoToScene(createPlaceholderTexture(placeholderCounter++, currentAccentCss), true);
+function renderPhotoPage() {
+    const { pages, visible } = getPhotoPage();
+    page = Math.min(page, pages - 1);
+    pageAge = 0;
+    const shown = activePhotos().slice(page * visible, (page + 1) * visible);
+    for (const [entry, particle] of mounted) {
+        if (shown.includes(entry)) continue;
+        const mesh = particle.mesh;
+        if (STATE.focusTarget === mesh) {
+            STATE.focusTarget = null;
+            STATE.mode = 'TREE';
         }
+        photoMeshGroup.remove(mesh);
+        particleSystem.splice(particleSystem.indexOf(particle), 1);
+        const photo = mesh.children[1];
+        photo.geometry.dispose();
+        mesh.userData.thumbTexture.dispose();
+        photo.material.dispose();
+        mounted.delete(entry);
     }
-}
 
-async function readManifest() {
-    try {
-        const res = await fetch(CONFIG.preload.manifest, { cache: 'no-cache' });
-        if (!res.ok) return [];
-        const list = await res.json();
-        return Array.isArray(list) ? list.filter((n) => typeof n === 'string') : [];
-    } catch {
-        return [];
-    }
-}
-
-function loadPhoto(url, isPlaceholder = false, name = url) {
-    const photoOrder = nextPhotoOrder++;
-    return new Promise((resolve) => {
-        textureLoader.load(
-            url,
-            (texture) => {
-                texture.colorSpace = THREE.SRGBColorSpace;
-                resolve(addPhotoToScene(texture, isPlaceholder, photoOrder));
-            },
-            undefined,
-            () => {
-                console.warn(`[tree] 照片加载失败：${name}`);
-                resolve(false);
-            }
-        );
+    const height = CONFIG.particles.treeHeight;
+    const photoHeight = height * 0.9;
+    shown.forEach((entry, index) => {
+        const existing = mounted.get(entry);
+        const particle = existing || mountPhoto(entry);
+        const y = photoHeight * ((index + 0.5) / shown.length - 0.5);
+        const level = (y + height / 2) / height;
+        const radius = Math.max(CONFIG.particles.treeRadius * (1 - level), 1) + 2.1;
+        const angle = level * Math.PI * 2 * CONFIG.photos.loops + index * GOLDEN_ANGLE;
+        particle.posTree.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+        if (!existing && STATE.mode === 'TREE') {
+            particle.mesh.position.copy(particle.posTree);
+            particle.mesh.scale.setScalar(0.12);
+        }
     });
+    document.dispatchEvent(new Event('photoschange'));
 }
 
-export function addPhotoToScene(texture, isPlaceholder = false, photoOrder = nextPhotoOrder++) {
-    if (!isPlaceholder) removePlaceholdersIfNeeded();
-    if (photoCount() >= CONFIG.photos.maxCount || (isPlaceholder && importedPhotoCount() > 0)) {
-        texture.dispose();
-        return false;
-    }
+function makeTexture(canvas) {
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+}
 
-    let width = 1.2;
-    let height = 1.2;
-    if (texture.image) {
-        const aspect = texture.image.width / texture.image.height;
-        if (aspect > 1) height = width / aspect;
-        else width = height * aspect;
-    }
-
+function mountPhoto(entry) {
+    const texture = makeTexture(entry.thumb);
+    const aspect = entry.thumb.width / entry.thumb.height;
+    const width = 1.2 * Math.min(aspect, 1);
+    const height = 1.2 * Math.min(1 / aspect, 1);
     const frame = new THREE.Mesh(FRAME_GEO, FRAME_MAT);
     frame.scale.set(width / 1.2, height / 1.2, 1);
-
     const photo = new THREE.Mesh(
         new THREE.PlaneGeometry(width, height),
         new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
     );
     photo.position.z = 0.04;
 
-    const group = new THREE.Group();
-    group.add(frame, photo);
-    group.scale.setScalar(0.8);
-    group.userData.isPhoto = true;
-    group.userData.isPlaceholder = isPlaceholder;
-    group.userData.photoOrder = photoOrder;
-    frame.userData.photoGroup = group;
-    photo.userData.photoGroup = group;
+    const mesh = new THREE.Group();
+    mesh.add(frame, photo);
+    mesh.scale.setScalar(0.95);
+    mesh.userData.photoEntry = entry;
+    mesh.userData.thumbTexture = texture;
+    photoMeshGroup.add(mesh);
+    const particle = new Particle(mesh, 'PHOTO');
+    particleSystem.push(particle);
+    mounted.set(entry, particle);
+    return particle;
+}
 
-    photoMeshGroup.add(group);
-    particleSystem.push(new Particle(group, 'PHOTO'));
+export function focusPhotoByMesh(mesh) {
+    if (!mesh?.userData.photoEntry) return null;
+    STATE.mode = 'FOCUS';
+    STATE.focusTarget = mesh;
+    return mesh;
+}
 
-    queueLayout();
+export function focusPhoto(entry) {
+    const index = activePhotos().indexOf(entry);
+    if (index < 0) return null;
+    if (!mounted.has(entry)) setPhotoPage(Math.floor(index / CONFIG.photos.visibleCount));
+    return focusPhotoByMesh(mounted.get(entry)?.mesh);
+}
+
+export function focusRandomPhoto() {
+    const choices = [...mounted.values()].filter(({ mesh }) => mesh !== STATE.focusTarget);
+    const next = choices[Math.floor(Math.random() * choices.length)] || mounted.values().next().value;
+    return next ? focusPhotoByMesh(next.mesh) : null;
+}
+
+export function focusPhotoByStep(delta = 1) {
+    const list = activePhotos();
+    if (!list.length) return null;
+    const index = list.indexOf(STATE.focusTarget?.userData.photoEntry);
+    const start = index >= 0 ? index : page * CONFIG.photos.visibleCount;
+    return focusPhoto(list[(start + delta + list.length) % list.length]);
+}
+
+export function updatePhotoFocus() {
+    const mesh = STATE.mode === 'FOCUS' ? STATE.focusTarget : null;
+    if (mesh === detailMesh) return;
+
+    if (detailTexture) {
+        detailMesh.children[1].material.map = detailMesh.userData.thumbTexture;
+        detailTexture.dispose();
+        detailTexture = null;
+    }
+
+    detailMesh = mesh;
+    const entry = mesh?.userData.photoEntry;
+    if (!entry?.source) return;
+    loadPhotoCanvas(entry.source, DETAIL_SIZE).then((image) => {
+        if (!image || detailMesh !== mesh || STATE.focusTarget !== mesh || STATE.mode !== 'FOCUS') return;
+        detailTexture?.dispose();
+        detailTexture = makeTexture(image);
+        mesh.children[1].material.map = detailTexture;
+    });
+}
+
+export function removePhoto(entry) {
+    const index = entries.indexOf(entry);
+    if (index < 0) return;
+    entries.splice(index, 1);
+    memorialSelection.delete(entry);
+    renderPhotoPage();
+}
+
+export function movePhoto(entry, offset) {
+    const from = entries.indexOf(entry);
+    if (from < 0) return;
+    const to = THREE.MathUtils.clamp(from + offset, 0, entries.length - 1);
+    entries.splice(from, 1);
+    entries.splice(to, 0, entry);
+    renderPhotoPage();
+}
+
+export function isMemorialPhoto(entry) {
+    return memorialSelection.has(entry);
+}
+
+export function selectMemorialPhoto(entry, selected) {
+    if (selected && memorialSelection.size >= CONFIG.photos.posterCount) return false;
+    if (selected) memorialSelection.add(entry);
+    else memorialSelection.delete(entry);
     return true;
 }
 
-/** 用户上传第一批真照片时，自动清理内置占位图，保证只展示用户的回忆。 */
-function removePlaceholdersIfNeeded() {
-    for (let i = particleSystem.length - 1; i >= 0; i--) {
-        const p = particleSystem[i];
-        if (p.type === 'PHOTO' && p.mesh.userData.isPlaceholder) {
-            photoMeshGroup.remove(p.mesh);
-            particleSystem.splice(i, 1);
-            const [, photo] = p.mesh.children;
-            photo.geometry.dispose();
-            photo.material.map.dispose();
-            photo.material.dispose();
-            if (STATE.focusTarget === p.mesh) {
-                STATE.focusTarget = null;
-                STATE.focusIndex = -1;
+function memorialEntries(limit) {
+    const list = memorialSelection.size ? entries.filter(isMemorialPhoto) : entries;
+    return list.slice(0, limit);
+}
+
+export function getMemorialPhotos(limit = CONFIG.photos.posterCount) {
+    return memorialEntries(limit).map(({ thumb }) => thumb);
+}
+
+export async function loadMemorialPhotos(limit) {
+    const images = [];
+    for (const entry of memorialEntries(limit)) {
+        images.push(await loadPhotoCanvas(entry.source, DETAIL_SIZE) || entry.thumb);
+    }
+    return images;
+}
+
+export async function loadInitialPhotos() {
+    const local = await readManifest();
+    if (local.length) {
+        const { added } = await queueImport(local);
+        if (added || entries.length) return;
+    }
+    if (entries.length) return;
+
+    const images = await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhotoCanvas(url, THUMB_SIZE)));
+    if (entries.length || !images.some(Boolean) || STATE.mode === 'FOCUS') return;
+    samples = images.filter(Boolean).map((thumb) => ({ thumb }));
+    renderPhotoPage();
+}
+
+async function readManifest() {
+    try {
+        const response = await fetch(CONFIG.preload.manifest, { cache: 'no-cache' });
+        if (!response.ok) return [];
+        const list = await response.json();
+        return Array.isArray(list)
+            ? list.filter((name) => typeof name === 'string' && name).map((name) => `./images/${name}`)
+            : [];
+    } catch {
+        return [];
+    }
+}
+
+async function loadPhotoCanvas(source, maxSize) {
+    const local = source instanceof Blob;
+    const url = local ? URL.createObjectURL(source) : source;
+    const image = new Image();
+    if (!local) image.crossOrigin = 'anonymous';
+    image.src = url;
+    try {
+        await image.decode();
+        const scale = Math.min(1, maxSize / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    } catch {
+        return null;
+    } finally {
+        image.removeAttribute('src');
+        if (local) URL.revokeObjectURL(url);
+    }
+}
+
+function queueImport(sources) {
+    async function importPhotos() {
+        const pending = [];
+        let added = 0;
+        let failed = 0;
+        for (const source of sources) {
+            if (entries.length + added >= CONFIG.photos.maxCount) break;
+            const thumb = await loadPhotoCanvas(source, THUMB_SIZE);
+            if (!thumb) {
+                failed++;
+                continue;
             }
+            const name = typeof source === 'string' ? source.split('/').at(-1) : source.name;
+            pending.push({ source, thumb, name });
+            added++;
         }
+        if (added) {
+            if (!entries.length) page = 0;
+            entries.push(...pending);
+            renderPhotoPage();
+        }
+        return { added, failed, skipped: sources.length - added - failed };
     }
+
+    const result = importQueue.then(importPhotos);
+    importQueue = result.catch(() => {});
+    return result;
 }
 
-function queueLayout() {
-    if (layoutQueued) return;
-    layoutQueued = true;
-    queueMicrotask(() => {
-        layoutQueued = false;
-        updatePhotoLayout();
-    });
-}
-
-export function updatePhotoLayout() {
-    const photos = getPhotos();
-    if (!photos.length) return;
-
-    const fullH = CONFIG.particles.treeHeight;
-    const h = fullH * 0.9;
-    const stepY = h / photos.length;
-
-    photos.forEach((p, i) => {
-        const y = -h / 2 + stepY * i + stepY / 2;
-        const normalizedH = (y + fullH / 2) / fullH;
-
-        const r = Math.max(CONFIG.particles.treeRadius * (1.0 - normalizedH), 1.0) + 3.0;
-        const angle = normalizedH * Math.PI * 2 * CONFIG.photos.loops + i * GOLDEN_ANGLE;
-
-        p.posTree.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
-    });
-}
-
-function importedPhotoCount() {
-    return photoMeshGroup.children.filter((mesh) => !mesh.userData.isPlaceholder).length;
-}
-
-export async function handleImageUpload(event, onDone) {
-    const files = Array.from(event.target.files || []).filter((f) => f.type.startsWith('image/'));
+export function handleImageUpload(event) {
+    const files = Array.from(event.target.files || []).filter((file) =>
+        file.type.startsWith('image/') || (!file.type && /\.(avif|bmp|gif|heic|heif|ico|jpe?g|png|svg|webp)$/i.test(file.name)));
     event.target.value = '';
-
-    if (!files.length) return;
-
-    const room = CONFIG.photos.maxCount - importedPhotoCount();
-    if (room <= 0) {
-        onDone?.(0, true);
-        return;
-    }
-
-    const results = await Promise.all(files.slice(0, room).map(async (file) => {
-        const url = URL.createObjectURL(file);
-        try {
-            return await loadPhoto(url, false, file.name);
-        } finally {
-            URL.revokeObjectURL(url);
-        }
-    }));
-    const added = results.filter(Boolean).length;
-    onDone?.(added, files.length > room || importedPhotoCount() >= CONFIG.photos.maxCount);
+    return queueImport(files);
 }
