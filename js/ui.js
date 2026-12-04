@@ -334,7 +334,7 @@ async function syncInviteUI() {
     const linkEl = document.getElementById('invite-link');
     if (!linkEl) return;
     const claimEl = document.getElementById('invite-claim');
-    if (claimEl) claimEl.hidden = !getInviteToken();
+    if (claimEl) claimEl.hidden = !getInviteToken() || sessionStorage.getItem('invite_submitted') === getInviteToken();
     try {
         const info = await getInviteInfo();
         linkEl.value = `${location.origin}/?invite=${info.token}`;
@@ -400,6 +400,7 @@ function bindEntitlements() {
             if (!file) throw new Error('请上传关注点赞截图');
             const screenshotData = await compressScreenshot(file);
             await claimInvite(platform, account, screenshotData);
+            sessionStorage.setItem('invite_submitted', getInviteToken() || '');
             showToast('已提交，审核通过后计入邀请');
             const claimEl = document.getElementById('invite-claim');
             if (claimEl) claimEl.hidden = true;
