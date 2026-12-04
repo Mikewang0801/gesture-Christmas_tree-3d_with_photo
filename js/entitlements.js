@@ -160,11 +160,11 @@ export async function restoreUser(userId, recoveryCode) {
     return data;
 }
 
-export async function applySocial(platform, account, screenshotData) {
+export async function applySocial(platform, account, screenshotData, kind = 'follow') {
     const res = await fetch('/api/social-apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_id: getDeviceId(), platform, account: account.trim(), screenshot_data: screenshotData }),
+        body: JSON.stringify({ device_id: getDeviceId(), platform, account: account.trim(), screenshot_data: screenshotData, kind }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || '申请失败');

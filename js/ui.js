@@ -308,7 +308,7 @@ function syncEntitlementUI() {
     const el = document.getElementById('entitlement-status');
     if (!el) return;
     const e = getEntitlement();
-    const photo = e.tier === 'full' || e.tier === 'bundle' ? '纪念照片不限次' : `纪念照片剩余 ${e.photo_exports_left} 次`;
+    const photo = e.tier === 'full' || e.tier === 'bundle' ? '纪念照片不限次' : `纪念照片剩余 ${e.photo_exports_left} 次${e.photo_no_watermark_left ? ` · 无水印 ${e.photo_no_watermark_left} 次` : ''}`;
     el.textContent = `当前：${tierLabel(e.tier)} · ${photo} · 海报 ${e.poster_credits} 次 · 短片 ${e.video_credits} 次`;
     const userEl = document.getElementById('user-info');
     const info = getUserInfo();
@@ -448,13 +448,14 @@ function bindEntitlements() {
     });
     document.getElementById('social-apply-btn')?.addEventListener('click', async () => {
         const platform = document.getElementById('social-platform')?.value;
+        const kind = document.getElementById('social-kind')?.value || 'follow';
         const account = document.getElementById('social-account')?.value;
         const file = document.getElementById('social-screenshot')?.files?.[0];
         try {
-            if (!file) throw new Error('请上传关注点赞收藏截图');
+            if (!file) throw new Error('请上传截图');
             const screenshotData = await compressScreenshot(file);
-            await applySocial(platform, account, screenshotData);
-            showToast('已提交社交版申请，审核通过后会发码');
+            await applySocial(platform, account, screenshotData, kind);
+            showToast(kind === 'like_collect' ? '已提交，审核通过后发 5 次无水印纪念图码' : '已提交社交版申请，审核通过后会发码');
         } catch (error) {
             showToast(error.message || '申请失败');
         }
