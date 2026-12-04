@@ -1062,6 +1062,8 @@ kbd {
 .entitlement-block .setting-input-group { margin-top: 8px; }
 .entitlement-block select, .entitlement-block input[type='file'] { min-width: 0; padding: 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #fff; font-size: 13px; }
 .entitlement-block input[type='file'] { flex: 1; }
+.entitlement-block select { color-scheme: dark; }
+.entitlement-block select option { background: #141a2a; color: #fff; }
 .social-guide-img { width: 100%; border-radius: 10px; margin-top: 8px; display: block; }
 .social-kind-select { flex: 1; width: 100%; }
 .purchase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
