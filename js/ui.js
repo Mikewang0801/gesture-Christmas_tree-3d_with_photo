@@ -9,7 +9,7 @@ import { initAlbum } from './album.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
 import { initMemorial } from './memorial.js';
-import { applySocial, canTheme, getEntitlement, getUserInfo, redeemCode, restoreUser, tierLabel } from './entitlements.js';
+import { applySocial, canTheme, createOrder, getEntitlement, getOrderStatus, getUserInfo, redeemCode, restoreUser, submitOrderProof, tierLabel } from './entitlements.js';
 
 const SEEN_KEY = 'starwish-tree:onboarded-v2';
 
@@ -325,6 +325,42 @@ function bindEntitlements() {
     window.addEventListener('entitlement-locked', (event) => {
         showToast(`${event.detail.feature}尚未解锁，可在设置里兑换或申请社交版`, 3200);
         toggleSettings(true);
+    });
+    let currentOrder = null;
+    document.querySelectorAll('[data-buy]').forEach((button) => {
+        button.addEventListener('click', async () => {
+            try {
+                currentOrder = await createOrder(button.dataset.buy);
+                const panel = document.getElementById('payment-panel');
+                const names = { full: '全解锁', poster: '海报 1 次', video: '短片 1 次' };
+                document.getElementById('payment-summary').textContent = `订单 ${currentOrder.order_id} · ${names[currentOrder.product]} · 请付 ¥${currentOrder.amount}`;
+                panel.hidden = false;
+                showToast('订单已创建，请扫码付款');
+            } catch (error) {
+                showToast(error.message || '创建订单失败');
+            }
+        });
+    });
+    document.getElementById('payment-proof-btn')?.addEventListener('click', async () => {
+        try {
+            if (!currentOrder) throw new Error('请先选择购买项目');
+            const file = document.getElementById('payment-proof')?.files?.[0];
+            if (!file) throw new Error('请上传付款截图');
+            await submitOrderProof(currentOrder.order_id, await compressScreenshot(file));
+            showToast('付款截图已提交，等待审核');
+        } catch (error) {
+            showToast(error.message || '提交失败');
+        }
+    });
+    document.getElementById('order-status-btn')?.addEventListener('click', async () => {
+        try {
+            if (!currentOrder) throw new Error('请先选择购买项目');
+            const data = await getOrderStatus(currentOrder.order_id);
+            const labels = { pending: '待付款', proof_submitted: '审核中', approved: '已开通', rejected: '审核未通过' };
+            showToast(`订单状态：${labels[data.order.status] || data.order.status}`);
+        } catch (error) {
+            showToast(error.message || '查询失败');
+        }
     });
     document.getElementById('redeem-btn')?.addEventListener('click', async () => {
         const input = document.getElementById('redeem-code');

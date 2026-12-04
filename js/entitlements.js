@@ -122,6 +122,43 @@ export async function applySocial(platform, account, screenshotData) {
     return data;
 }
 
+export async function createOrder(product) {
+    const res = await fetch('/api/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: getDeviceId(), product }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '创建订单失败');
+    entitlement = data.entitlement;
+    saveUserInfo(data);
+    onChange?.(entitlement);
+    window.dispatchEvent(new CustomEvent('entitlement-change', { detail: entitlement }));
+    return data;
+}
+
+export async function submitOrderProof(orderId, screenshotData) {
+    const res = await fetch('/api/order-proof', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: getDeviceId(), order_id: orderId, screenshot_data: screenshotData }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '提交失败');
+    return data;
+}
+
+export async function getOrderStatus(orderId) {
+    const res = await fetch(`/api/order-status?device_id=${encodeURIComponent(getDeviceId())}&order_id=${encodeURIComponent(orderId)}`, { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '查询失败');
+    entitlement = data.entitlement;
+    saveUserInfo(data.entitlement);
+    onChange?.(entitlement);
+    window.dispatchEvent(new CustomEvent('entitlement-change', { detail: entitlement }));
+    return data;
+}
+
 export async function consumeExport(type) {
     const res = await fetch('/api/consume', {
         method: 'POST',
