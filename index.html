@@ -13,11 +13,13 @@
     <meta name="twitter:card" content="summary_large_image">
 
     <link rel="stylesheet" href="css/style.css">
+    <link rel="modulepreload" href="./vendor/three/three.module.min.js">
+    <link rel="modulepreload" href="./js/main.js">
 
     <script type="importmap">
     {
         "imports": {
-            "three": "./vendor/three/three.module.js",
+            "three": "./vendor/three/three.module.min.js",
             "three/addons/": "./vendor/three/addons/",
             "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
         }
