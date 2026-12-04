@@ -15,6 +15,27 @@
     <link rel="stylesheet" href="css/style.css">
     <link rel="modulepreload" href="./vendor/three/three.module.min.js">
     <link rel="modulepreload" href="./js/main.js">
+    <link rel="modulepreload" href="./js/config.js">
+    <link rel="modulepreload" href="./js/utils.js">
+    <link rel="modulepreload" href="./js/scene.js">
+    <link rel="modulepreload" href="./js/themes.js">
+    <link rel="modulepreload" href="./js/tree.js">
+    <link rel="modulepreload" href="./js/stardust.js">
+    <link rel="modulepreload" href="./js/snow.js">
+    <link rel="modulepreload" href="./js/particle.js">
+    <link rel="modulepreload" href="./js/photos.js">
+    <link rel="modulepreload" href="./js/effects.js">
+    <link rel="modulepreload" href="./js/winter-night.js">
+    <link rel="modulepreload" href="./js/audio.js">
+    <link rel="modulepreload" href="./js/album.js">
+    <link rel="modulepreload" href="./js/capture.js">
+    <link rel="modulepreload" href="./js/memorial.js">
+    <link rel="modulepreload" href="./js/memorial-art.js">
+    <link rel="modulepreload" href="./js/memorial-video.js">
+    <link rel="modulepreload" href="./js/demo.js">
+    <link rel="modulepreload" href="./js/entitlements.js">
+    <link rel="modulepreload" href="./js/gestures.js">
+    <link rel="modulepreload" href="./js/ui.js">
 
     <script type="importmap">
     {
@@ -30,8 +51,14 @@
 
     <div id="loader">
         <div class="spinner"></div>
-        <div class="loader-text">正在点亮星光回忆…</div>
+        <div class="loader-text" id="loader-text">正在点亮星光回忆…</div>
     </div>
+    <script>
+        setTimeout(() => {
+            const el = document.getElementById('loader-text');
+            if (el && document.getElementById('loader')) el.textContent = '首次打开要加载 3D 资源，网络慢时请稍等，或换个浏览器再试…';
+        }, 12000);
+    </script>
 
     <div id="canvas-container"></div>
 
