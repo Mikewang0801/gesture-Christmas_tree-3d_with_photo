@@ -9,7 +9,7 @@ import { initAlbum } from './album.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
 import { initMemorial } from './memorial.js';
-import { applySocial, canTheme, getEntitlement, redeemCode, tierLabel } from './entitlements.js';
+import { applySocial, canTheme, getEntitlement, getUserInfo, redeemCode, restoreUser, tierLabel } from './entitlements.js';
 
 const SEEN_KEY = 'starwish-tree:onboarded-v2';
 
@@ -310,6 +310,14 @@ function syncEntitlementUI() {
     const e = getEntitlement();
     const photo = e.tier === 'full' || e.tier === 'bundle' ? '纪念照片不限次' : `纪念照片剩余 ${e.photo_exports_left} 次`;
     el.textContent = `当前：${tierLabel(e.tier)} · ${photo} · 海报 ${e.poster_credits} 次 · 短片 ${e.video_credits} 次`;
+    const userEl = document.getElementById('user-info');
+    if (userEl) {
+        const info = getUserInfo();
+        const userId = e.user_id || info.user_id;
+        userEl.textContent = userId
+            ? `用户 ID：${userId}${info.recovery_code ? ` · 恢复码：${info.recovery_code}` : ''}`
+            : '兑换后会生成用户 ID 和恢复码。';
+    }
 }
 
 function bindEntitlements() {
@@ -326,6 +334,14 @@ function bindEntitlements() {
             showToast('兑换成功，权益已更新');
         } catch (error) {
             showToast(error.message || '兑换失败');
+        }
+    });
+    document.getElementById('restore-btn')?.addEventListener('click', async () => {
+        try {
+            await restoreUser(document.getElementById('restore-user-id')?.value, document.getElementById('restore-code')?.value);
+            showToast('权益已恢复');
+        } catch (error) {
+            showToast(error.message || '恢复失败');
         }
     });
     document.getElementById('social-apply-btn')?.addEventListener('click', async () => {

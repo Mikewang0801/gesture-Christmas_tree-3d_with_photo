@@ -1,4 +1,5 @@
 const DEVICE_KEY = 'starwish-tree:device-id';
+const USER_KEY = 'starwish-tree:user';
 const ALL_GESTURES = ['fist', 'open', 'pinch', 'peace', 'thumbs', 'index', 'ok', 'heart', 'clap', 'scale'];
 
 let entitlement = {
@@ -24,6 +25,23 @@ export function getDeviceId() {
 
 export function getEntitlement() {
     return entitlement;
+}
+
+export function getUserInfo() {
+    try {
+        return JSON.parse(localStorage.getItem(USER_KEY) || '{}');
+    } catch {
+        return {};
+    }
+}
+
+function saveUserInfo(data) {
+    const current = getUserInfo();
+    const next = {
+        user_id: data.user_id || data.entitlement?.user_id || current.user_id,
+        recovery_code: data.recovery_code || current.recovery_code,
+    };
+    if (next.user_id) localStorage.setItem(USER_KEY, JSON.stringify(next));
 }
 
 export function canTheme(themeId) {
@@ -72,6 +90,22 @@ export async function redeemCode(code) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || '兑换失败');
     entitlement = data.entitlement;
+    saveUserInfo(data);
+    onChange?.(entitlement);
+    window.dispatchEvent(new CustomEvent('entitlement-change', { detail: entitlement }));
+    return data;
+}
+
+export async function restoreUser(userId, recoveryCode) {
+    const res = await fetch('/api/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: getDeviceId(), user_id: userId.trim(), recovery_code: recoveryCode.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '恢复失败');
+    entitlement = data.entitlement;
+    saveUserInfo({ ...data, recovery_code: recoveryCode.trim().toUpperCase() });
     onChange?.(entitlement);
     window.dispatchEvent(new CustomEvent('entitlement-change', { detail: entitlement }));
     return data;
