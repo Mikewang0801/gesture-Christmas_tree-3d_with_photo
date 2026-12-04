@@ -249,6 +249,17 @@
                 </div>
                 <div class="entitlement-block">
                     <h4>恢复权益</h4>
+                    <div id="current-user-box" hidden>
+                        <div class="setting-input-group">
+                            <input type="text" id="current-user-id" readonly aria-label="当前用户 ID">
+                            <button class="upload-btn btn-compact" id="copy-user-id-btn" type="button">复制 ID</button>
+                        </div>
+                        <div class="setting-input-group">
+                            <input type="text" id="current-recovery-code" readonly aria-label="当前恢复码">
+                            <button class="upload-btn btn-compact" id="copy-recovery-btn" type="button">复制恢复码</button>
+                        </div>
+                        <p class="entitlement-note">这是你当前的用户 ID 和恢复码，换设备时复制这两项恢复权益。</p>
+                    </div>
                     <div class="setting-input-group">
                         <input type="text" id="restore-user-id" placeholder="用户 ID">
                         <input type="text" id="restore-code" placeholder="恢复码">

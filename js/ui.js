@@ -311,12 +311,22 @@ function syncEntitlementUI() {
     const photo = e.tier === 'full' || e.tier === 'bundle' ? '纪念照片不限次' : `纪念照片剩余 ${e.photo_exports_left} 次`;
     el.textContent = `当前：${tierLabel(e.tier)} · ${photo} · 海报 ${e.poster_credits} 次 · 短片 ${e.video_credits} 次`;
     const userEl = document.getElementById('user-info');
+    const info = getUserInfo();
+    const userId = e.user_id || info.user_id;
     if (userEl) {
-        const info = getUserInfo();
-        const userId = e.user_id || info.user_id;
         userEl.textContent = userId
             ? `用户 ID：${userId}${info.recovery_code ? ` · 恢复码：${info.recovery_code}` : ''}`
             : '兑换后会生成用户 ID 和恢复码。';
+    }
+    const box = document.getElementById('current-user-box');
+    if (box) {
+        box.hidden = !userId;
+        const idInput = document.getElementById('current-user-id');
+        const codeInput = document.getElementById('current-recovery-code');
+        const copyCodeBtn = document.getElementById('copy-recovery-btn');
+        if (idInput) idInput.value = userId || '';
+        if (codeInput) codeInput.value = info.recovery_code || '恢复码仅在生成它的设备上显示';
+        if (copyCodeBtn) copyCodeBtn.disabled = !info.recovery_code;
     }
 }
 
@@ -408,6 +418,21 @@ function bindEntitlements() {
             showToast(error.message || '兑换失败');
         }
     });
+    const bindCopy = (btnId, inputId, label) => {
+        document.getElementById(btnId)?.addEventListener('click', async () => {
+            const input = document.getElementById(inputId);
+            if (!input?.value) return;
+            try {
+                await navigator.clipboard.writeText(input.value);
+                showToast(`${label}已复制`);
+            } catch {
+                input.select();
+                showToast(`已选中${label}，长按复制`);
+            }
+        });
+    };
+    bindCopy('copy-user-id-btn', 'current-user-id', '用户 ID');
+    bindCopy('copy-recovery-btn', 'current-recovery-code', '恢复码');
     document.getElementById('restore-btn')?.addEventListener('click', async () => {
         try {
             await restoreUser(document.getElementById('restore-user-id')?.value, document.getElementById('restore-code')?.value);
