@@ -71,12 +71,21 @@ function drawPosterOverlay(ctx, width, height, theme) {
     ctx.fillText(titleText, width / 2, topY + size);
 
     if (STATE.showWatermark) {
+        ctx.save();
         ctx.shadowBlur = 0;
-        ctx.font = `400 ${Math.round(16 * scale)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
-        ctx.fillStyle = theme.cssAccent || 'rgba(255, 224, 175, 0.65)';
-        ctx.globalAlpha = 0.68;
-        ctx.textAlign = 'right';
-        ctx.fillText(`${theme.name} · 星愿圣诞树`, width - 30 * scale, height - 26 * scale);
-        ctx.globalAlpha = 1;
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate(-0.32);
+        ctx.font = `600 ${Math.round(44 * scale)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        ctx.fillStyle = theme.cssTitleTop || '#ffffff';
+        ctx.globalAlpha = 0.22;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let y = -height; y <= height; y += 190 * scale) {
+            const offset = ((y / (190 * scale)) % 2) * 190 * scale;
+            for (let x = -width; x <= width; x += 380 * scale) {
+                ctx.fillText('星愿圣诞树', x + offset, y);
+            }
+        }
+        ctx.restore();
     }
 }

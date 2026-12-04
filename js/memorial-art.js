@@ -28,6 +28,24 @@ function label(ctx, text, y, size, color, family = SANS, maxWidth = 610) {
     ctx.fillText(text, WIDTH / 2, y, maxWidth);
 }
 
+function drawFullWatermark(ctx, height, theme) {
+    ctx.save();
+    ctx.translate(WIDTH / 2, height / 2);
+    ctx.rotate(-0.32);
+    ctx.font = `600 34px ${SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = theme.cssTitleTop;
+    ctx.globalAlpha = 0.22;
+    for (let y = -height; y <= height; y += 150) {
+        const offset = ((y / 150) % 2) * 150;
+        for (let x = -720; x <= 720; x += 300) {
+            ctx.fillText('星愿圣诞树', x + offset, y);
+        }
+    }
+    ctx.restore();
+}
+
 function drawBackground(ctx, height, theme, time = 0) {
     const glow = ctx.createRadialGradient(360, height * 0.39, 30, 360, height * 0.42, height * 0.72);
     glow.addColorStop(0, theme.cssGlow);
@@ -201,7 +219,7 @@ export function drawPoster(canvas, { name, date, wish, photos, theme, watermark 
     }
 
     drawWish(ctx, wish, height * 0.867, theme.cssTitleTop);
-    if (watermark) label(ctx, `星愿圣诞树  ·  ${theme.name}`, height - 48, 20, theme.cssTitleTop);
+    if (watermark) drawFullWatermark(ctx, height, theme);
 }
 
 const INTRO_END = 1.4;
@@ -266,5 +284,5 @@ export function drawClip(canvas, { name, date, wish, photos, theme, watermark },
         drawFireworks(ctx, time - FINALE_START, theme);
         drawWish(ctx, wish, 1060, theme.cssTitleTop);
     }
-    if (watermark) label(ctx, `星愿圣诞树  ·  ${theme.name}`, 1220, 17, theme.cssAccent);
+    if (watermark) drawFullWatermark(ctx, height, theme);
 }
