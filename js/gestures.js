@@ -8,6 +8,7 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { CONFIG, STATE } from './config.js';
 import { noteTreeInteraction, setStatus, setDebug } from './ui.js';
+import { canGesture, showLocked } from './entitlements.js';
 
 const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
 const MODEL_PATH =
@@ -195,7 +196,7 @@ function processGestures(result) {
         }
 
         // 👏 快速击掌
-        if (recentMaxPalmDist > g.clapOpenDist && palmDist < g.clapCloseDist && now >= cooldownUntil) {
+        if (canGesture('clap') && recentMaxPalmDist > g.clapOpenDist && palmDist < g.clapCloseDist && now >= cooldownUntil) {
             noteTreeInteraction();
             cooldownUntil = now + 2000;
             recentMaxPalmDist = 0;
@@ -209,7 +210,7 @@ function processGestures(result) {
         // 🫶 双手比心（双拇指尖靠近 & 双食指尖靠近）
         const thumbPairDist = dist2D(h1.lm[4], h2.lm[4]);
         const indexPairDist = dist2D(h1.lm[8], h2.lm[8]);
-        if (thumbPairDist < g.heartTipDist && indexPairDist < g.heartTipDist) {
+        if (canGesture('heart') && thumbPairDist < g.heartTipDist && indexPairDist < g.heartTipDist) {
             noteTreeInteraction();
             setDebug(`双拇距 ${thumbPairDist.toFixed(2)} · 双食距 ${indexPairDist.toFixed(2)} · 识别 双手比心`);
             setStatus('🫶 保持比心…');
@@ -221,7 +222,7 @@ function processGestures(result) {
         }
 
         // 👐 双手拉扯隔空缩放
-        if (h1.extensionRatio > g.openExtensionRatio && h2.extensionRatio > g.openExtensionRatio) {
+        if (canGesture('scale') && h1.extensionRatio > g.openExtensionRatio && h2.extensionRatio > g.openExtensionRatio) {
             noteTreeInteraction();
             const norm = Math.max(0, Math.min(1, (palmDist - 0.16) / 0.48));
             STATE.targetScaleFactor = 0.72 + norm * 0.78;
@@ -245,9 +246,9 @@ function processGestures(result) {
         // 👌 OK：灯光秀派对模式
         pinchWasActive = false;
         detectedLabel = '👌 OK · 切换灯光律动';
-        triggerHeldGesture('OK', now, () => {
+        if (canGesture('ok')) triggerHeldGesture('OK', now, () => {
             gestureActions.togglePartyMode?.();
-        });
+        }); else showLocked('OK 手势');
     } else if (primary.pinchRatio < g.pinchRatio) {
         // 🤏 捏合：抓取放大照片（松开再捏合或长按可换下一张）
         clearPending();
@@ -262,21 +263,21 @@ function processGestures(result) {
         if (primary.indexExt && primary.middleExt && !primary.ringExt && !primary.pinkyExt) {
             // ✌️ 比耶：切换下一种风格
             detectedLabel = '✌️ 比耶 · 切换下一种风格';
-            triggerHeldGesture('PEACE', now, () => {
+            if (canGesture('peace')) triggerHeldGesture('PEACE', now, () => {
                 gestureActions.nextTheme?.();
-            });
+            }); else showLocked('比耶切风格');
         } else if (primary.thumbUp) {
             // 👍 点赞：放烟花 & 流星雨
             detectedLabel = '👍 点赞 · 放圣诞烟花';
-            triggerHeldGesture('THUMBS_UP', now, () => {
+            if (canGesture('thumbs')) triggerHeldGesture('THUMBS_UP', now, () => {
                 gestureActions.triggerFireworks?.();
-            });
+            }); else showLocked('点赞烟花');
         } else if (primary.indexExt && !primary.middleExt && !primary.ringExt && !primary.pinkyExt) {
             // ☝️ 单指魔法棒：划出星尘轨迹
             clearPending();
             const nx = -(primary.lm[8].x - 0.5) * 2;
             const ny = -(primary.lm[8].y - 0.5) * 2;
-            gestureActions.emitFingerTrail?.(nx, ny);
+            if (canGesture('index')) gestureActions.emitFingerTrail?.(nx, ny); else showLocked('单指星轨');
             detectedLabel = '☝️ 单指 · 魔法仙女棒';
         } else if (primary.extensionRatio > g.openExtensionRatio) {
             // 🖐️ 张开手掌：散开星云 + 操控视角

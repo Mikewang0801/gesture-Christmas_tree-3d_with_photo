@@ -71,6 +71,7 @@ import {
     noteTreeInteraction,
 } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
+import { canGesture, canTheme, initEntitlements, showLocked, unlockedThemes } from './entitlements.js';
 import { damp } from './utils.js';
 
 const WISH_QUOTES = [
@@ -116,6 +117,10 @@ function parseUrlParams() {
 
 function selectTheme(themeId, silent = false) {
     const theme = getThemeById(themeId);
+    if (!canTheme(theme.id)) {
+        showLocked(`风格「${theme.name}」`);
+        return;
+    }
     STATE.themeId = theme.id;
 
     applySceneTheme(theme);
@@ -137,8 +142,10 @@ function selectTheme(themeId, silent = false) {
 }
 
 function nextTheme() {
-    const idx = getThemeIndex(STATE.themeId);
-    const next = THEMES[(idx + 1) % THEMES.length];
+    const unlocked = unlockedThemes(THEMES);
+    if (!unlocked.length) return;
+    const idx = unlocked.findIndex((theme) => theme.id === STATE.themeId);
+    const next = unlocked[(idx + 1) % unlocked.length];
     selectTheme(next.id);
 }
 
@@ -151,6 +158,10 @@ function setMode(mode) {
 }
 
 function triggerFireworksEffect() {
+    if (!canGesture('thumbs')) {
+        showLocked('烟花彩蛋');
+        return;
+    }
     noteTreeInteraction();
     const theme = getThemeById(STATE.themeId);
     spawnFireworks(theme.fireworkColors, 3);
@@ -183,6 +194,10 @@ const actions = {
         syncModeUI(STATE.mode);
     },
     enterHeartMode() {
+        if (!canGesture('heart')) {
+            showLocked('爱心彩蛋');
+            return;
+        }
         STATE.mode = 'HEART';
         STATE.focusTarget = null;
         syncModeUI('HEART');
@@ -205,6 +220,10 @@ const actions = {
         triggerAuroraPulse(theme.paletteColors[0]);
     },
     togglePartyMode() {
+        if (!canGesture('ok')) {
+            showLocked('灯光律动');
+            return;
+        }
         STATE.partyMode = !STATE.partyMode;
         syncSettingsUI();
         showToast(STATE.partyMode ? '✨ 灯光节拍律动模式已开启' : '🌙 已恢复柔和星光模式');
@@ -391,6 +410,10 @@ function boot() {
     initPhotos(initialTheme);
     initEffects();
     initUI(actions);
+    initEntitlements(() => {
+        if (!canTheme(STATE.themeId)) selectTheme(DEFAULT_THEME_ID, true);
+        syncThemeUI(getThemeById(STATE.themeId));
+    });
     setupPointerInteractions();
 
     animate();

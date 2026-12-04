@@ -3,6 +3,7 @@ import { getMemorialPhotos, loadMemorialPhotos } from './photos.js';
 import { drawPoster, drawClip, POSTER_SIZES } from './memorial-art.js';
 import { canRecordClip, playClip, recordClip } from './memorial-video.js';
 import { getThemeById } from './themes.js';
+import { consumeExport, getEntitlement } from './entitlements.js';
 
 export function initMemorial() {
     const dialog = document.getElementById('memorial-dialog');
@@ -39,7 +40,7 @@ export function initMemorial() {
             wish: wish.value.trim(),
             photos: getMemorialPhotos(photoLimit()),
             theme: getThemeById(STATE.themeId),
-            watermark: STATE.showWatermark,
+            watermark: getEntitlement().watermark,
         };
     }
 
@@ -107,6 +108,8 @@ export function initMemorial() {
         exportButton.disabled = true;
         status.textContent = '正在生成高清海报…';
         try {
+            const grant = await consumeExport('poster');
+            data.watermark = grant.watermark;
             data.photos = await loadMemorialPhotos(photoLimit());
             if (version !== draft || !dialog.open) return;
             const output = document.createElement('canvas');
@@ -150,6 +153,8 @@ export function initMemorial() {
 
         try {
             if (shouldRecord) {
+                const grant = await consumeExport('video');
+                data.watermark = grant.watermark;
                 data.photos = await loadMemorialPhotos(photoLimit());
                 if (playing !== controller) return;
             }

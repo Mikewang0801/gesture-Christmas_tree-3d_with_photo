@@ -4,11 +4,14 @@
 import { STATE } from './config.js';
 import { composer, renderer } from './scene.js';
 import { getThemeById } from './themes.js';
+import { consumeExport } from './entitlements.js';
 
 /**
  * @returns {Promise<boolean>} 是否成功触发下载/打开
  */
 export async function saveImage() {
+    const grant = await consumeExport('photo');
+    STATE.showWatermark = grant.watermark;
     const gl = renderer.domElement;
     const theme = getThemeById(STATE.themeId);
 

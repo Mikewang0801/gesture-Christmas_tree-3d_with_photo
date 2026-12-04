@@ -9,6 +9,7 @@ import { initAlbum } from './album.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
 import { initMemorial } from './memorial.js';
+import { applySocial, canTheme, getEntitlement, redeemCode, tierLabel } from './entitlements.js';
 
 const SEEN_KEY = 'starwish-tree:onboarded-v2';
 
@@ -67,6 +68,7 @@ export function initUI(actions = {}) {
     bindSettings();
     setupTitleTripleClick();
 
+    bindEntitlements();
     window.addEventListener('keydown', onKeyDown);
 
     syncGreetingUI(STATE.greeting);
@@ -98,7 +100,10 @@ function buildStyleDock() {
         const label = document.createElement('span');
         label.textContent = theme.name;
 
-        btn.append(dot, label);
+        const lock = document.createElement('span');
+        lock.className = 'style-lock';
+        lock.textContent = '锁';
+        btn.append(dot, label, lock);
         btn.addEventListener('click', () => {
             uiActions.selectTheme?.(theme.id);
         });
@@ -294,6 +299,44 @@ export function syncThemeUI(theme) {
     if (!styleDockEl || !theme) return;
     styleDockEl.querySelectorAll('.style-pill').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.themeId === theme.id);
+        btn.classList.toggle('locked', !canTheme(btn.dataset.themeId));
+    });
+    syncEntitlementUI();
+}
+
+function syncEntitlementUI() {
+    const el = document.getElementById('entitlement-status');
+    if (!el) return;
+    const e = getEntitlement();
+    const photo = e.tier === 'full' || e.tier === 'bundle' ? '纪念照片不限次' : `纪念照片剩余 ${e.photo_exports_left} 次`;
+    el.textContent = `当前：${tierLabel(e.tier)} · ${photo} · 海报 ${e.poster_credits} 次 · 短片 ${e.video_credits} 次`;
+}
+
+function bindEntitlements() {
+    window.addEventListener('entitlement-change', () => syncThemeUI(getThemeById(STATE.themeId)));
+    window.addEventListener('entitlement-locked', (event) => {
+        showToast(`${event.detail.feature}尚未解锁，可在设置里兑换或申请社交版`, 3200);
+        toggleSettings(true);
+    });
+    document.getElementById('redeem-btn')?.addEventListener('click', async () => {
+        const input = document.getElementById('redeem-code');
+        try {
+            await redeemCode(input.value);
+            input.value = '';
+            showToast('兑换成功，权益已更新');
+        } catch (error) {
+            showToast(error.message || '兑换失败');
+        }
+    });
+    document.getElementById('social-apply-btn')?.addEventListener('click', async () => {
+        const platform = document.getElementById('social-platform')?.value;
+        const account = document.getElementById('social-account')?.value;
+        try {
+            await applySocial(platform, account);
+            showToast('已提交社交版申请，审核通过后会发码');
+        } catch (error) {
+            showToast(error.message || '申请失败');
+        }
     });
 }
 

@@ -1021,3 +1021,11 @@ kbd {
         grid-template-columns: 1fr;
     }
 }
+
+.style-pill .style-lock { display: none; font-size: 11px; opacity: .85; }
+.style-pill.locked { opacity: .58; }
+.style-pill.locked .style-lock { display: inline; }
+.entitlement-panel { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.16); }
+.entitlement-panel h3 { margin: 0 0 8px; font-size: 16px; }
+.entitlement-panel p { margin: 8px 0; line-height: 1.5; }
+.entitlement-note { opacity: .82; font-size: 13px; }
