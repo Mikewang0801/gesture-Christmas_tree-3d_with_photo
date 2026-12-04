@@ -423,9 +423,21 @@ function boot() {
 
     if (isDemoMode()) return;
 
-    setStatus('正在加载手势模型…');
-    initGestures(actions).then((ok) => {
-        if (!ok) {
+    setStatus('点左下角开启摄像头，可用手势玩');
+    const cameraStart = document.getElementById('camera-start');
+    let gesturesStarting = false;
+    cameraStart?.addEventListener('click', async () => {
+        if (gesturesStarting) return;
+        gesturesStarting = true;
+        cameraStart.disabled = true;
+        cameraStart.textContent = '正在加载手势模型…';
+        const ok = await initGestures(actions);
+        if (ok) {
+            cameraStart.hidden = true;
+        } else {
+            gesturesStarting = false;
+            cameraStart.disabled = false;
+            cameraStart.textContent = '开启摄像头玩手势';
             console.info('[tree] 摄像头或手势不可用，可直接使用鼠标拖拽、点击照片/顶星与键盘快捷键。');
         }
     });

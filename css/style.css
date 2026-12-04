@@ -443,6 +443,27 @@ input[type='file'] {
     transform: scaleX(-1);
 }
 
+#camera-start {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: fit-content;
+    height: fit-content;
+    padding: 8px 14px;
+    border: 1px solid color-mix(in srgb, var(--theme-accent) 60%, transparent);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.62);
+    color: var(--theme-accent);
+    font-size: 13px;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+#camera-start:disabled {
+    cursor: wait;
+    opacity: 0.75;
+}
+
 #status-info {
     position: absolute;
     bottom: 5px;

@@ -5,14 +5,12 @@
  *
  * 设计原则：无摄像头、拒绝授权、CDN 不可达时完全不影响 3D 场景与键鼠玩法。
  */
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { CONFIG, STATE } from './config.js';
 import { noteTreeInteraction, setStatus, setDebug } from './ui.js';
 import { canGesture, showLocked } from './entitlements.js';
 
-const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
-const MODEL_PATH =
-    'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const WASM_PATH = '/vendor/mediapipe/wasm';
+const MODEL_PATH = '/vendor/mediapipe/hand_landmarker.task';
 
 const ERROR_LIMIT = 30;
 
@@ -35,6 +33,7 @@ export async function initGestures(actions = {}) {
     video = document.getElementById('webcam');
 
     try {
+        const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
         const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
         handLandmarker = await HandLandmarker.createFromOptions(vision, {
             baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
@@ -68,8 +67,6 @@ export async function initGestures(actions = {}) {
 }
 
 function disableWebcamUI(message) {
-    const wrapper = document.getElementById('webcam-wrapper');
-    if (wrapper) wrapper.style.display = 'none';
     setStatus(message);
 }
 
