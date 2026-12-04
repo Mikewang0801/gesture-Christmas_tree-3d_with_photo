@@ -31,6 +31,9 @@ let cooldownUntil = 0;
 let recentMaxPalmDist = 0;
 let recentMaxAt = 0;
 let pinchWasActive = false;
+let pinchLatch = false;
+let pinchFrames = 0;
+let okFrames = 0;
 
 function streamAlive() {
     return cameraStream?.getVideoTracks().some((track) => track.readyState === 'live');
@@ -211,6 +214,11 @@ function analyzeHand(lm) {
     const ringExt = isFingerExtended(lm, 16, 14, handSize);
     const pinkyExt = isFingerExtended(lm, 20, 18, handSize);
 
+    // 中/无名/小指的伸展强度（指尖到手腕距离 ÷ PIP 到手腕距离），用于区分 OK 与捏合
+    const extScore = (tipIdx, pipIdx) => dist2D(lm[tipIdx], wrist) / Math.max(dist2D(lm[pipIdx], wrist), 1e-6);
+    const okOthers = [extScore(12, 10), extScore(16, 14), extScore(20, 18)]
+        .filter((s) => s > 1.22).length;
+
     const thumbFar = dist2D(lm[4], lm[9]) / handSize > 0.85;
     const thumbUp = thumbFar && lm[4].y < lm[3].y && !indexExt && !middleExt && !ringExt && !pinkyExt;
 
@@ -223,6 +231,7 @@ function analyzeHand(lm) {
         middleExt,
         ringExt,
         pinkyExt,
+        okOthers,
         thumbUp,
         palmCenter: middleMCP,
     };
@@ -256,6 +265,9 @@ function processGestures(result) {
     if (!landmarksList.length) {
         STATE.hand.detected = false;
         pinchWasActive = false;
+        pinchLatch = false;
+        pinchFrames = 0;
+        okFrames = 0;
         clearPending();
         setStatus('未检测到手部');
         setDebug('等待识别手部…');
@@ -327,24 +339,34 @@ function processGestures(result) {
     // 2. 单手手势识别
     let detectedLabel;
 
-    if (primary.extensionRatio < g.fistExtensionRatio && !primary.thumbUp) {
+    // 捏合滞回：进入阈值严、退出阈值松，避免临界抖动在捏合/OK 间反复跳
+    pinchLatch = pinchLatch ? primary.pinchRatio < 0.45 : primary.pinchRatio < g.pinchRatio;
+    const okCond = pinchLatch && primary.okOthers >= 2 && !primary.indexExt;
+    const pinchCond = pinchLatch && !okCond;
+    okFrames = okCond ? okFrames + 1 : 0;
+    pinchFrames = pinchCond ? pinchFrames + 1 : 0;
+
+    if (primary.extensionRatio < g.fistExtensionRatio && !primary.thumbUp && primary.pinchRatio > 0.45) {
         // ✊ 握拳：聚成圣诞树
         clearPending();
         pinchWasActive = false;
         STATE.mode = 'TREE';
         STATE.focusTarget = null;
         detectedLabel = '✊ 握拳 · 聚成圣诞树';
-    } else if (primary.pinchRatio < g.pinchRatio && primary.middleExt && primary.ringExt && primary.pinkyExt) {
-        // 👌 OK：灯光秀派对模式
+    } else if (okCond) {
+        // 👌 OK：灯光秀派对模式（稳定约 8 帧才触发，单帧误判不算）
         pinchWasActive = false;
         detectedLabel = '👌 OK · 切换灯光律动';
-        if (canGesture('ok')) triggerHeldGesture('OK', now, () => {
+        if (!canGesture('ok')) showLocked('OK 手势');
+        else if (okFrames >= 8 && now >= cooldownUntil) {
+            cooldownUntil = now + g.cooldownMs;
+            okFrames = 0;
             gestureActions.togglePartyMode?.();
-        }); else showLocked('OK 手势');
-    } else if (primary.pinchRatio < g.pinchRatio) {
-        // 🤏 捏合：抓取放大照片（松开再捏合或长按可换下一张）
+        }
+    } else if (pinchCond) {
+        // 🤏 捏合：抓取放大照片（稳定 3 帧才触发，避免单帧噪声误触发）
         clearPending();
-        if (!pinchWasActive || STATE.mode !== 'FOCUS') {
+        if (pinchFrames >= 3 && (!pinchWasActive || STATE.mode !== 'FOCUS')) {
             pinchWasActive = true;
             gestureActions.focusNextOrRandom?.();
         }
@@ -386,6 +408,6 @@ function processGestures(result) {
     const status = detectedLabel || '手势识别中';
     setStatus(status);
     setDebug(
-        `尺度 ${primary.handSize.toFixed(3)} · 伸展 ${primary.extensionRatio.toFixed(2)} · 捏合 ${primary.pinchRatio.toFixed(2)} · ${status}`
+        `尺度 ${primary.handSize.toFixed(3)} · 伸展 ${primary.extensionRatio.toFixed(2)} · 捏合 ${primary.pinchRatio.toFixed(2)} · OK指 ${primary.okOthers}/3 · ${status}`
     );
 }
