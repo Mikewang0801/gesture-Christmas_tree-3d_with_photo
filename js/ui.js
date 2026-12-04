@@ -447,6 +447,33 @@ function bindEntitlements() {
             showToast(error.message || '恢复失败');
         }
     });
+    const socialGuides = {
+        douyin: {
+            img: 'assets/guide-douyin.jpg',
+            alt: '抖音指定账号与作品示意',
+            text: '抖音：关注 VING（VING16112），打开作品《我做了棵手势圣诞树》点赞并收藏，截图上传。',
+            placeholder: '填写你的抖音号',
+        },
+        xiaohongshu: {
+            img: 'assets/guide-xiaohongshu.jpg',
+            alt: '小红书指定账号与笔记示意',
+            text: '小红书：关注 Tibo不bo（天大CS），打开笔记《我做了棵手势圣诞树》点赞并收藏，截图上传。',
+            placeholder: '填写你的小红书号',
+        },
+    };
+    const syncSocialGuide = () => {
+        const platform = document.getElementById('social-platform')?.value || 'douyin';
+        const guide = socialGuides[platform] || socialGuides.douyin;
+        const img = document.getElementById('social-guide-img');
+        if (img) { img.src = guide.img; img.alt = guide.alt; }
+        const text = document.getElementById('social-guide-text');
+        if (text) text.textContent = guide.text;
+        const account = document.getElementById('social-account');
+        if (account) account.placeholder = guide.placeholder;
+    };
+    document.getElementById('social-platform')?.addEventListener('change', syncSocialGuide);
+    syncSocialGuide();
+
     document.getElementById('social-apply-btn')?.addEventListener('click', async () => {
         const platform = document.getElementById('social-platform')?.value;
         const kind = document.getElementById('social-kind')?.value || 'follow';
