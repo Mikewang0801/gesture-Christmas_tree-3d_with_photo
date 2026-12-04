@@ -32,7 +32,25 @@ export async function initGestures(actions = {}) {
     gestureActions = actions;
     video = document.getElementById('webcam');
 
+    if (!navigator.mediaDevices?.getUserMedia) {
+        disableWebcamUI('浏览器不支持摄像头 · 鼠标键盘照常可用');
+        return false;
+    }
+
+    let stream;
     try {
+        setStatus('正在请求摄像头权限…');
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+        });
+    } catch (err) {
+        console.warn('[tree] 摄像头不可用', err);
+        disableWebcamUI('未开启摄像头 · 鼠标键盘照常可用');
+        return false;
+    }
+
+    try {
+        setStatus('摄像头已授权，正在加载手势模型…');
         const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
         const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
         handLandmarker = await HandLandmarker.createFromOptions(vision, {
@@ -42,28 +60,15 @@ export async function initGestures(actions = {}) {
         });
     } catch (err) {
         console.warn('[tree] 手势模型加载失败，仅键鼠交互可用', err);
+        stream.getTracks().forEach((track) => track.stop());
         disableWebcamUI('手势模型加载失败 · 鼠标键盘照常可用');
         return false;
     }
 
-    if (!navigator.mediaDevices?.getUserMedia) {
-        disableWebcamUI('浏览器不支持摄像头 · 鼠标键盘照常可用');
-        return false;
-    }
-
-    try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
-        });
-        video.srcObject = stream;
-        video.addEventListener('loadeddata', predictWebcam, { once: true });
-        setStatus('摄像头已开启，伸手试试吧');
-        return true;
-    } catch (err) {
-        console.warn('[tree] 摄像头不可用', err);
-        disableWebcamUI('未开启摄像头 · 鼠标键盘照常可用');
-        return false;
-    }
+    video.srcObject = stream;
+    video.addEventListener('loadeddata', predictWebcam, { once: true });
+    setStatus('摄像头已开启，伸手试试吧');
+    return true;
 }
 
 function disableWebcamUI(message) {
