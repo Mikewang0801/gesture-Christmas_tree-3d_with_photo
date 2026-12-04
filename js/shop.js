@@ -34,6 +34,9 @@ document.querySelectorAll('[data-buy]').forEach((button) => {
             currentOrder = await createOrder(button.dataset.buy);
             const names = { full: '全解锁', poster: '海报 1 次', video: '短片 1 次' };
             document.getElementById('payment-summary').textContent = `订单 ${currentOrder.order_id} · ${names[currentOrder.product]} · 请付 ¥${currentOrder.amount}`;
+            document.querySelectorAll('#payment-panel img[data-src]').forEach((img) => {
+                if (!img.getAttribute('src')) img.src = img.dataset.src;
+            });
             document.getElementById('payment-panel').hidden = false;
             messageEl.textContent = '订单已创建，请扫码付款';
         } catch (error) {
