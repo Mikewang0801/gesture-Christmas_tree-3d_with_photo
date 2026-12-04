@@ -7,7 +7,7 @@
  */
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { CONFIG, STATE } from './config.js';
-import { setStatus, setDebug } from './ui.js';
+import { noteTreeInteraction, setStatus, setDebug } from './ui.js';
 
 const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
 const MODEL_PATH =
@@ -196,6 +196,7 @@ function processGestures(result) {
 
         // 👏 快速击掌
         if (recentMaxPalmDist > g.clapOpenDist && palmDist < g.clapCloseDist && now >= cooldownUntil) {
+            noteTreeInteraction();
             cooldownUntil = now + 2000;
             recentMaxPalmDist = 0;
             gestureActions.triggerAurora?.();
@@ -209,6 +210,7 @@ function processGestures(result) {
         const thumbPairDist = dist2D(h1.lm[4], h2.lm[4]);
         const indexPairDist = dist2D(h1.lm[8], h2.lm[8]);
         if (thumbPairDist < g.heartTipDist && indexPairDist < g.heartTipDist) {
+            noteTreeInteraction();
             setDebug(`双拇距 ${thumbPairDist.toFixed(2)} · 双食距 ${indexPairDist.toFixed(2)} · 识别 双手比心`);
             setStatus('🫶 保持比心…');
             triggerHeldGesture('HEART', now, () => {
@@ -220,6 +222,7 @@ function processGestures(result) {
 
         // 👐 双手拉扯隔空缩放
         if (h1.extensionRatio > g.openExtensionRatio && h2.extensionRatio > g.openExtensionRatio) {
+            noteTreeInteraction();
             const norm = Math.max(0, Math.min(1, (palmDist - 0.16) / 0.48));
             STATE.targetScaleFactor = 0.72 + norm * 0.78;
             setStatus('👐 双手调节大小');
@@ -229,7 +232,7 @@ function processGestures(result) {
     }
 
     // 2. 单手手势识别
-    let detectedLabel = '待机';
+    let detectedLabel;
 
     if (primary.extensionRatio < g.fistExtensionRatio && !primary.thumbUp) {
         // ✊ 握拳：聚成圣诞树
@@ -283,12 +286,13 @@ function processGestures(result) {
             detectedLabel = '🖐️ 张掌 · 星云漫游';
         } else {
             clearPending();
-            detectedLabel = '手势识别中';
         }
     }
 
-    setStatus(detectedLabel);
+    if (detectedLabel) noteTreeInteraction();
+    const status = detectedLabel || '手势识别中';
+    setStatus(status);
     setDebug(
-        `尺度 ${primary.handSize.toFixed(3)} · 伸展 ${primary.extensionRatio.toFixed(2)} · 捏合 ${primary.pinchRatio.toFixed(2)} · ${detectedLabel}`
+        `尺度 ${primary.handSize.toFixed(3)} · 伸展 ${primary.extensionRatio.toFixed(2)} · 捏合 ${primary.pinchRatio.toFixed(2)} · ${status}`
     );
 }

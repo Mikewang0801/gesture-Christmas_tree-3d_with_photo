@@ -64,6 +64,7 @@ import {
     syncSettingsUI,
     showToast,
     showWishCard,
+    noteTreeInteraction,
 } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { damp } from './utils.js';
@@ -87,6 +88,7 @@ const worldHit = new THREE.Vector3();
 const localHit = new THREE.Vector3();
 let pointerActiveUntil = 0;
 let lastTrailAt = 0;
+const memorialDialog = document.getElementById('memorial-dialog');
 
 function parseUrlParams() {
     const params = new URLSearchParams(location.search);
@@ -143,6 +145,7 @@ function setMode(mode) {
 }
 
 function triggerFireworksEffect() {
+    noteTreeInteraction();
     const theme = getThemeById(STATE.themeId);
     spawnFireworks(theme.fireworkColors, 3);
     spawnMeteorShower(theme.paletteColors[0], 4);
@@ -183,6 +186,7 @@ const actions = {
         showToast('🫶 已变形为 3D 跳动爱心星云');
     },
     toggleHeartMode() {
+        noteTreeInteraction();
         if (STATE.mode === 'HEART') {
             setMode('TREE');
             showToast('🎄 已重新聚合成圣诞树');
@@ -265,6 +269,10 @@ function setupPointerInteractions() {
     let downX = 0;
     let downY = 0;
 
+    controls.addEventListener('start', noteTreeInteraction);
+    controls.addEventListener('end', noteTreeInteraction);
+    dom.addEventListener('wheel', noteTreeInteraction, { passive: true });
+
     dom.addEventListener('pointerdown', (e) => {
         downX = e.clientX;
         downY = e.clientY;
@@ -273,6 +281,7 @@ function setupPointerInteractions() {
     dom.addEventListener('pointerup', (e) => {
         if (isDemoMode()) return;
         if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+        noteTreeInteraction();
 
         const rect = dom.getBoundingClientRect();
         pointerNDC.set(
@@ -398,6 +407,8 @@ function animate() {
     requestAnimationFrame(animate);
 
     const dt = Math.min(clock.getDelta(), 0.1);
+    // 静止背景，优先把渲染资源留给纪念作品预览和录制。
+    if (memorialDialog.open) return;
 
     STATE.audioEnergy = updateAudioEnergy(dt);
     STATE.windBurst = Math.max(0, STATE.windBurst - dt * 0.65);

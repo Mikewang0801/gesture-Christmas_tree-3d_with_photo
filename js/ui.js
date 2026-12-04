@@ -2,11 +2,12 @@
  * 界面控制：全简体中文交互界面、底部风格切换坞、祝福语定制、圣诞倒计时、
  * 许愿签卡片、Toast 提示、操作指南与键盘快捷键。
  */
-import { STATE } from './config.js';
+import { CONFIG, STATE } from './config.js';
 import { THEMES, getThemeById } from './themes.js';
 import { handleImageUpload } from './photos.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
+import { initMemorial } from './memorial.js';
 
 const SEEN_KEY = 'starwish-tree:onboarded-v2';
 
@@ -34,6 +35,7 @@ let uiActions = {};
 let toastTimer = null;
 let wishTimer = null;
 let countdownTimer = null;
+let interactionTimer = null;
 
 export function initUI(actions = {}) {
     uiActions = actions;
@@ -59,7 +61,7 @@ export function initUI(actions = {}) {
     micBtn = document.getElementById('toggle-mic');
 
     buildStyleDock();
-    bindButtons();
+    bindButtons(initMemorial());
     bindSettings();
     setupTitleTripleClick();
 
@@ -102,22 +104,17 @@ function buildStyleDock() {
     });
 }
 
-function bindButtons() {
-    document.getElementById('file-input')?.addEventListener('change', (e) => {
-        handleImageUpload(e, (count, capped) => {
-            if (count > 0) {
-                showToast(capped ? `已添加 ${count} 张照片（已达 ${120} 张上限）` : `已挂上 ${count} 张新照片`);
-            }
-        });
+function bindButtons(refreshMemorial) {
+    const maxPhotos = CONFIG.photos.maxCount;
+    document.getElementById('photo-limit').textContent = `（最多 ${maxPhotos} 张）`;
+    const importPhotos = (event) => handleImageUpload(event, (count, capped) => {
+        const added = count > 0 ? `已挂上 ${count} 张照片` : '未能读取所选照片';
+        const limit = `每棵树最多 ${maxPhotos} 张照片`;
+        showToast(capped ? (count > 0 ? `${added} · ${limit}` : limit) : added);
+        refreshMemorial();
     });
-
-    document.getElementById('folder-input')?.addEventListener('change', (e) => {
-        handleImageUpload(e, (count, capped) => {
-            if (count > 0) {
-                showToast(capped ? `已导入 ${count} 张照片（已达上限）` : `已从文件夹导入 ${count} 张照片`);
-            }
-        });
-    });
+    document.getElementById('file-input')?.addEventListener('change', importPhotos);
+    document.getElementById('folder-input')?.addEventListener('change', importPhotos);
 
     document.getElementById('save-btn')?.addEventListener('click', onSave);
     document.getElementById('help-btn')?.addEventListener('click', () => toggleOnboarding(true));
@@ -343,25 +340,41 @@ export function showWishCard(text) {
     }, 4500);
 }
 
+export function noteTreeInteraction() {
+    if (isDemoMode() || !settingsEl.hidden || !onboardingEl.hidden || document.getElementById('memorial-dialog').open) return;
+    document.body.classList.add('tree-interacting');
+    clearTimeout(interactionTimer);
+    interactionTimer = setTimeout(restoreTreeControls, 1200);
+}
+
+function restoreTreeControls() {
+    if (STATE.userControllingCamera) {
+        interactionTimer = setTimeout(restoreTreeControls, 1200);
+        return;
+    }
+    document.body.classList.remove('tree-interacting');
+}
+
 /* ---------- 保存图片 ---------- */
 
 async function onSave(e) {
     const btn = e.currentTarget;
-    const label = btn.textContent;
+    const name = btn.querySelector('.memorial-entry-name');
+    const label = name.textContent;
     btn.disabled = true;
-    btn.textContent = '正在生成…';
+    name.textContent = '正在生成…';
 
     try {
         const ok = await saveImage();
-        btn.textContent = ok ? '已保存' : '保存失败';
-        showToast(ok ? '纪念海报已保存' : '保存被浏览器拦截，请允许下载或弹出窗口');
+        name.textContent = ok ? '已保存' : '保存失败';
+        showToast(ok ? '当前画面已保存' : '保存被浏览器拦截，请允许下载或弹出窗口');
     } catch (err) {
         console.error('[tree] 保存纪念图失败', err);
-        btn.textContent = '保存失败';
+        name.textContent = '保存失败';
     }
 
     setTimeout(() => {
-        btn.textContent = label;
+        name.textContent = label;
         btn.disabled = false;
     }, 1600);
 }
@@ -369,6 +382,7 @@ async function onSave(e) {
 /* ---------- 快捷键 ---------- */
 
 function onKeyDown(e) {
+    if (document.getElementById('memorial-dialog').open) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (isDemoMode()) return;
@@ -386,30 +400,37 @@ function onKeyDown(e) {
 
     if (e.key === ' ') {
         e.preventDefault();
+        noteTreeInteraction();
         uiActions.setMode?.(STATE.mode === 'TREE' ? 'SCATTER' : 'TREE');
         return;
     }
 
     if (e.key >= '1' && e.key <= '9') {
+        noteTreeInteraction();
         const theme = THEMES[Number(e.key) - 1];
         if (theme) uiActions.selectTheme?.(theme.id);
         return;
     }
     if (e.key === '0' && THEMES[9]) {
+        noteTreeInteraction();
         uiActions.selectTheme?.(THEMES[9].id);
         return;
     }
 
     if (e.key === 'ArrowRight' && STATE.mode === 'FOCUS') {
+        noteTreeInteraction();
         uiActions.stepFocus?.(1);
         return;
     }
     if (e.key === 'ArrowLeft' && STATE.mode === 'FOCUS') {
+        noteTreeInteraction();
         uiActions.stepFocus?.(-1);
         return;
     }
 
-    switch (e.key.toLowerCase()) {
+    const key = e.key.toLowerCase();
+    if (['t', 's', 'f'].includes(key)) noteTreeInteraction();
+    switch (key) {
         case 'h':
             document.body.classList.toggle('ui-hidden-all');
             break;

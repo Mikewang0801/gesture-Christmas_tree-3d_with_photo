@@ -22,6 +22,7 @@ const FRAME_MAT = new THREE.MeshStandardMaterial({
 let layoutQueued = false;
 let currentAccentCss = '#f6b8d6';
 let placeholderCounter = 0;
+let nextPhotoOrder = 0;
 
 export function initPhotos(initialTheme) {
     mainGroup.add(photoMeshGroup);
@@ -41,6 +42,13 @@ export function photoCount() {
 
 export function getPhotos() {
     return particleSystem.filter((p) => p.type === 'PHOTO');
+}
+
+export function getMemorialPhotos() {
+    return photoMeshGroup.children
+        .filter((mesh) => !mesh.userData.isPlaceholder)
+        .sort((a, b) => a.userData.photoOrder - b.userData.photoOrder)
+        .map((mesh) => mesh.children[1].material.map.image);
 }
 
 export function focusPhotoByMesh(mesh) {
@@ -85,9 +93,9 @@ export async function loadInitialPhotos() {
     const local = await readManifest();
 
     if (local.length) {
-        await Promise.all(local.map((name) => loadPhoto(`./images/${name}`)));
+        await Promise.all(local.slice(0, CONFIG.photos.maxCount).map((name) => loadPhoto(`./images/${name}`)));
     } else {
-        await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhoto(url)));
+        await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhoto(url, true)));
     }
 
     if (photoCount() === 0) {
@@ -109,26 +117,27 @@ async function readManifest() {
     }
 }
 
-function loadPhoto(url) {
+function loadPhoto(url, isPlaceholder = false, name = url) {
+    const photoOrder = nextPhotoOrder++;
     return new Promise((resolve) => {
         textureLoader.load(
             url,
             (texture) => {
                 texture.colorSpace = THREE.SRGBColorSpace;
-                addPhotoToScene(texture);
-                resolve(true);
+                resolve(addPhotoToScene(texture, isPlaceholder, photoOrder));
             },
             undefined,
             () => {
-                console.warn(`[tree] 照片加载失败：${url}`);
+                console.warn(`[tree] 照片加载失败：${name}`);
                 resolve(false);
             }
         );
     });
 }
 
-export function addPhotoToScene(texture, isPlaceholder = false) {
-    if (photoCount() >= CONFIG.photos.maxCount) {
+export function addPhotoToScene(texture, isPlaceholder = false, photoOrder = nextPhotoOrder++) {
+    if (!isPlaceholder) removePlaceholdersIfNeeded();
+    if (photoCount() >= CONFIG.photos.maxCount || (isPlaceholder && importedPhotoCount() > 0)) {
         texture.dispose();
         return false;
     }
@@ -155,6 +164,7 @@ export function addPhotoToScene(texture, isPlaceholder = false) {
     group.scale.setScalar(0.8);
     group.userData.isPhoto = true;
     group.userData.isPlaceholder = isPlaceholder;
+    group.userData.photoOrder = photoOrder;
     frame.userData.photoGroup = group;
     photo.userData.photoGroup = group;
 
@@ -172,6 +182,10 @@ function removePlaceholdersIfNeeded() {
         if (p.type === 'PHOTO' && p.mesh.userData.isPlaceholder) {
             photoMeshGroup.remove(p.mesh);
             particleSystem.splice(i, 1);
+            const [, photo] = p.mesh.children;
+            photo.geometry.dispose();
+            photo.material.map.dispose();
+            photo.material.dispose();
             if (STATE.focusTarget === p.mesh) {
                 STATE.focusTarget = null;
                 STATE.focusIndex = -1;
@@ -208,41 +222,30 @@ export function updatePhotoLayout() {
     });
 }
 
-export function handleImageUpload(event, onDone) {
+function importedPhotoCount() {
+    return photoMeshGroup.children.filter((mesh) => !mesh.userData.isPlaceholder).length;
+}
+
+export async function handleImageUpload(event, onDone) {
     const files = Array.from(event.target.files || []).filter((f) => f.type.startsWith('image/'));
     event.target.value = '';
 
     if (!files.length) return;
 
-    removePlaceholdersIfNeeded();
-
-    const room = CONFIG.photos.maxCount - photoCount();
+    const room = CONFIG.photos.maxCount - importedPhotoCount();
     if (room <= 0) {
         onDone?.(0, true);
         return;
     }
 
-    const targets = files.slice(0, room);
-    let loaded = 0;
-    let settled = 0;
-
-    targets.forEach((file) => {
+    const results = await Promise.all(files.slice(0, room).map(async (file) => {
         const url = URL.createObjectURL(file);
-        textureLoader.load(
-            url,
-            (texture) => {
-                texture.colorSpace = THREE.SRGBColorSpace;
-                addPhotoToScene(texture, false);
-                URL.revokeObjectURL(url);
-                loaded++;
-                if (++settled === targets.length) onDone?.(loaded, files.length > room);
-            },
-            undefined,
-            () => {
-                console.warn(`[tree] 无法读取 ${file.name}`);
-                URL.revokeObjectURL(url);
-                if (++settled === targets.length) onDone?.(loaded, files.length > room);
-            }
-        );
-    });
+        try {
+            return await loadPhoto(url, false, file.name);
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }));
+    const added = results.filter(Boolean).length;
+    onDone?.(added, files.length > room || importedPhotoCount() >= CONFIG.photos.maxCount);
 }

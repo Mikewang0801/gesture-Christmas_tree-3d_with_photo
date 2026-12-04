@@ -69,7 +69,7 @@ Detection works on **relative ratios** (normalised by the wrist-to-knuckle dista
 Two ways:
 
 **1. Upload in the page (easiest)**
-Click `Select Files` for individual images, or `Select Folder` to load a whole directory at once.
+Use the photo or folder picker to import images. Each tree holds up to 10 photos total across both pickers. Sample images do not count towards the limit.
 
 **2. Drop them in `images/`**
 Put your photos in `images/`, then list the filenames in `images/manifest.json`:

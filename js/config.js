@@ -40,7 +40,7 @@ export const CONFIG = {
     },
 
     photos: {
-        maxCount: 120,           // 上限，防止选中上千张的文件夹后显存溢出
+        maxCount: 10,            // 每棵树最多挂载的照片数
         loops: 3,                // 照片沿树身螺旋绕几圈
         placeholderCount: 5,     // 一张照片都加载不到时挂几张占位图
     },
