@@ -140,7 +140,7 @@ export async function consumeExport(type) {
 }
 
 export function tierLabel(tier = entitlement.tier) {
-    return { free: '免费版', social: '社交版', full: '全解锁', bundle: '纪念全家桶' }[tier] || tier;
+    return { free: '免费版', social: '社交版', full: '全解锁', bundle: '全解锁' }[tier] || tier;
 }
 
 export { ALL_GESTURES };
