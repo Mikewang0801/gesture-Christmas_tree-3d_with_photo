@@ -159,10 +159,6 @@
                 </div>
             </div>
             <label class="setting-toggle">
-                <input type="checkbox" id="toggle-watermark" checked>
-                <span>导出纪念图时显示右下角中文风格署名</span>
-            </label>
-            <label class="setting-toggle">
                 <input type="checkbox" id="toggle-twohands" checked>
                 <span>启用双手彩蛋识别（双手比心 / 击掌 / 缩放）</span>
             </label>
@@ -186,24 +182,56 @@
                 <h3 id="entitlement-title">解锁与纪念作品次数</h3>
                 <p id="entitlement-status">正在读取当前权益…</p>
                 <p id="user-info"></p>
-                <div class="setting-input-group">
-                    <input type="text" id="redeem-code" placeholder="输入兑换码">
-                    <button class="upload-btn btn-compact" id="redeem-btn" type="button">兑换</button>
+                <div class="tier-grid">
+                    <article class="tier-card">
+                        <strong>免费版</strong>
+                        <span>1 种风格 · 3 个手势</span>
+                        <span>上传预览 · 导出需解锁</span>
+                    </article>
+                    <article class="tier-card">
+                        <strong>社交版</strong>
+                        <span>3 种风格 · 4 个手势</span>
+                        <span>纪念图 5 次 · 带水印</span>
+                    </article>
+                    <article class="tier-card tier-card-featured">
+                        <strong>全解锁 ¥9.9</strong>
+                        <span>10 种风格 · 9 个手势</span>
+                        <span>纪念图不限次 · 无水印</span>
+                        <span>海报 3 次 · 短片 1 次</span>
+                    </article>
                 </div>
-                <div class="setting-input-group">
-                    <select id="social-platform" aria-label="社交平台">
-                        <option value="douyin">抖音</option>
-                        <option value="xiaohongshu">小红书</option>
-                    </select>
-                    <input type="text" id="social-account" placeholder="关注点赞收藏后填账号">
-                    <button class="upload-btn btn-compact" id="social-apply-btn" type="button">申请社交版</button>
+                <div class="entitlement-block">
+                    <h4>兑换码</h4>
+                    <div class="setting-input-group">
+                        <input type="text" id="redeem-code" placeholder="输入兑换码">
+                        <button class="upload-btn btn-compact" id="redeem-btn" type="button">兑换</button>
+                    </div>
+                    <p class="entitlement-note">单买海报 ¥1.99/次、短片 ¥2.99/次；次数可叠加，单买导出无水印。</p>
                 </div>
-                <div class="setting-input-group">
-                    <input type="text" id="restore-user-id" placeholder="用户 ID">
-                    <input type="text" id="restore-code" placeholder="恢复码">
-                    <button class="upload-btn btn-compact" id="restore-btn" type="button">恢复权益</button>
+                <div class="entitlement-block">
+                    <h4>申请社交版</h4>
+                    <p class="entitlement-note">完成关注、点赞、收藏后，填写账号并上传截图，审核通过后发码。</p>
+                    <div class="setting-input-group">
+                        <select id="social-platform" aria-label="社交平台">
+                            <option value="douyin">抖音</option>
+                            <option value="xiaohongshu">小红书</option>
+                        </select>
+                        <input type="text" id="social-account" placeholder="填写你的账号">
+                    </div>
+                    <div class="setting-input-group">
+                        <input type="file" id="social-screenshot" accept="image/*" aria-label="上传关注点赞收藏截图">
+                        <button class="upload-btn btn-compact" id="social-apply-btn" type="button">提交审核</button>
+                    </div>
                 </div>
-                <p class="entitlement-note">兑换后会生成用户 ID 和恢复码，换设备时用恢复码找回权益。社交版解锁 3 种风格、前 4 个手势和 5 次纪念照片导出；全解锁 ¥9.9，含海报 3 次和 15 秒回忆短片 1 次。</p>
+                <div class="entitlement-block">
+                    <h4>恢复权益</h4>
+                    <div class="setting-input-group">
+                        <input type="text" id="restore-user-id" placeholder="用户 ID">
+                        <input type="text" id="restore-code" placeholder="恢复码">
+                        <button class="upload-btn btn-compact" id="restore-btn" type="button">恢复</button>
+                    </div>
+                    <p class="entitlement-note">兑换后会生成用户 ID 和恢复码，换设备时用恢复码找回权益。</p>
+                </div>
             </section>
             <button class="upload-btn onboarding-start" id="settings-close" type="button">完成</button>
         </div>
