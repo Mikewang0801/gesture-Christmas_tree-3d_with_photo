@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>星愿圣诞树商店</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="shop-page">
+    <main class="shop-card">
+        <a class="shop-back" href="./">返回圣诞树</a>
+        <h1>星愿圣诞树商店</h1>
+        <p id="shop-status">正在读取当前权益…</p>
+        <p id="shop-user"></p>
+        <section class="shop-products">
+            <article class="shop-product">
+                <h2>全解锁</h2>
+                <p>10 种风格 · 9 个手势</p>
+                <p>纪念图不限次无水印 · 海报 3 次 · 短片 1 次</p>
+                <button class="upload-btn" data-buy="full" type="button">¥9.9 购买</button>
+            </article>
+            <article class="shop-product">
+                <h2>海报次数</h2>
+                <p>专属纪念海报导出 1 次</p>
+                <p>单买导出无水印 · 可叠加</p>
+                <button class="upload-btn" data-buy="poster" type="button">¥1.99 购买</button>
+            </article>
+            <article class="shop-product">
+                <h2>短片次数</h2>
+                <p>15 秒回忆短片导出 1 次</p>
+                <p>单买导出无水印 · 可叠加</p>
+                <button class="upload-btn" data-buy="video" type="button">¥2.99 购买</button>
+            </article>
+        </section>
+        <section id="payment-panel" hidden>
+            <h2>付款验证</h2>
+            <p id="payment-summary"></p>
+            <div class="pay-qr-grid">
+                <figure><img src="images/pay-alipay.jpg" alt="支付宝收款码"><figcaption>支付宝</figcaption></figure>
+                <figure><img src="images/pay-wechat.jpg" alt="微信收款码"><figcaption>微信支付</figcaption></figure>
+            </div>
+            <p>请按订单金额付款，付款后上传截图，审核通过后自动开通到当前用户 ID。</p>
+            <div class="setting-input-group">
+                <input type="file" id="payment-proof" accept="image/*" aria-label="上传付款截图">
+                <button class="upload-btn btn-compact" id="payment-proof-btn" type="button">提交付款截图</button>
+            </div>
+            <button class="upload-btn btn-compact" id="order-status-btn" type="button">查看审核结果</button>
+            <p id="shop-message"></p>
+        </section>
+    </main>
+    <script type="module" src="js/shop.js"></script>
+</body>
+</html>

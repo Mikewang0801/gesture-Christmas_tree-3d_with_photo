@@ -1046,4 +1046,12 @@ kbd {
 .pay-qr-grid img { width: 100%; border-radius: 10px; background: #fff; }
 #payment-panel { margin-top: 10px; }
 #order-status-btn { margin-top: 8px; }
-@media (max-width: 560px) { .tier-grid, .purchase-grid { grid-template-columns: 1fr; } }
+.shop-link { display: inline-flex; text-decoration: none; }
+.shop-page { min-height: 100dvh; margin: 0; padding: 24px; box-sizing: border-box; background: radial-gradient(circle at 50% 20%, #24304d, #070810 70%); color: #fff; font-family: var(--ui-sans); }
+.shop-card { max-width: 760px; margin: 0 auto; padding: 24px; border: 1px solid rgba(255,255,255,.16); border-radius: 18px; background: rgba(10,12,24,.88); }
+.shop-card h1 { text-align: center; font-family: var(--ui-serif); }
+.shop-back { color: var(--theme-accent); text-decoration: none; }
+.shop-products { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0; }
+.shop-product { padding: 16px; border: 1px solid rgba(255,255,255,.14); border-radius: 14px; background: rgba(255,255,255,.05); }
+.shop-product h2 { margin-top: 0; font-size: 17px; }
+@media (max-width: 560px) { .tier-grid, .purchase-grid, .shop-products { grid-template-columns: 1fr; } }
