@@ -88,14 +88,14 @@ export async function getInviteInfo() {
     return data;
 }
 
-export async function claimInvite(douyinAccount) {
+export async function claimInvite(platform, account, screenshotData) {
     const res = await fetch('/api/invite-claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_id: getDeviceId(), token: getInviteToken(), douyin_account: douyinAccount.trim() }),
+        body: JSON.stringify({ device_id: getDeviceId(), token: getInviteToken(), platform, account: account.trim(), screenshot_data: screenshotData }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || '确认失败');
+    if (!res.ok) throw new Error(data.error || '提交失败');
     return data;
 }
 

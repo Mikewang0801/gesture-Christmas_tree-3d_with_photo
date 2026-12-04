@@ -340,9 +340,10 @@ async function syncInviteUI() {
         linkEl.value = `${location.origin}/?invite=${info.token}`;
         const progressEl = document.getElementById('invite-progress');
         if (progressEl) {
-            progressEl.textContent = info.count > 0 && info.count % 2 === 0
+            const base = info.count > 0 && info.count % 2 === 0
                 ? `已邀请 ${info.count} 人，已得 ${info.rewards.length} 个全解锁码，再邀 2 人得下一个。`
                 : `已邀请 ${info.count} 人，还差 ${info.next_needed} 人得全解锁码。`;
+            progressEl.textContent = info.pending > 0 ? `${base}（${info.pending} 人待审核）` : base;
         }
         const rewardsEl = document.getElementById('invite-rewards');
         if (rewardsEl) {
@@ -392,15 +393,19 @@ function bindEntitlements() {
         }
     });
     document.getElementById('invite-claim-btn')?.addEventListener('click', async () => {
-        const account = document.getElementById('invite-douyin')?.value || '';
+        const platform = document.getElementById('invite-platform')?.value;
+        const account = document.getElementById('invite-account')?.value || '';
+        const file = document.getElementById('invite-screenshot')?.files?.[0];
         try {
-            await claimInvite(account);
-            showToast('已确认，邀请计数成功');
+            if (!file) throw new Error('请上传关注点赞截图');
+            const screenshotData = await compressScreenshot(file);
+            await claimInvite(platform, account, screenshotData);
+            showToast('已提交，审核通过后计入邀请');
             const claimEl = document.getElementById('invite-claim');
             if (claimEl) claimEl.hidden = true;
             void syncInviteUI();
         } catch (error) {
-            showToast(error.message || '确认失败');
+            showToast(error.message || '提交失败');
         }
     });
     window.addEventListener('entitlement-change', () => syncThemeUI(getThemeById(STATE.themeId)));

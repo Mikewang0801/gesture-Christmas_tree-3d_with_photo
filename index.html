@@ -204,7 +204,7 @@
                 </div>
                 <div class="entitlement-block" id="invite-block">
                     <h4>邀请好友得全解锁</h4>
-                    <p class="entitlement-note">邀请 2 位抖音用户，即可兑换 1 个全解锁码。</p>
+                    <p class="entitlement-note">邀请 2 位朋友（抖音或小红书均可），即可兑换 1 个全解锁码。</p>
                     <div class="setting-input-group">
                         <input type="text" id="invite-link" readonly placeholder="正在生成邀请链接…">
                         <button class="upload-btn btn-compact" id="invite-copy-btn" type="button">复制链接</button>
@@ -212,10 +212,17 @@
                     <p class="entitlement-note" id="invite-progress">正在读取邀请进度…</p>
                     <div id="invite-rewards"></div>
                     <div id="invite-claim" hidden>
-                        <p class="entitlement-note">你是通过朋友的邀请打开的，填你的抖音号即可帮他完成邀请。</p>
+                        <p class="entitlement-note">你是通过朋友的邀请打开的：抖音关注 VING 并点赞圣诞树作品，或小红书关注 Tibo不bo 并点赞圣诞树笔记，上传截图，审核通过即帮他完成邀请。</p>
                         <div class="setting-input-group">
-                            <input type="text" id="invite-douyin" placeholder="填写你的抖音号">
-                            <button class="upload-btn btn-compact" id="invite-claim-btn" type="button">确认</button>
+                            <select id="invite-platform" aria-label="选择平台">
+                                <option value="douyin">抖音</option>
+                                <option value="xiaohongshu">小红书</option>
+                            </select>
+                            <input type="text" id="invite-account" placeholder="填写你的账号">
+                        </div>
+                        <div class="setting-input-group">
+                            <input type="file" id="invite-screenshot" accept="image/*" aria-label="上传关注点赞截图">
+                            <button class="upload-btn btn-compact" id="invite-claim-btn" type="button">提交审核</button>
                         </div>
                     </div>
                 </div>
