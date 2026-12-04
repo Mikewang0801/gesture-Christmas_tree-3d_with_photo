@@ -45,7 +45,13 @@ export async function initGestures(actions = {}) {
         });
     } catch (err) {
         console.warn('[tree] 摄像头不可用', err);
-        disableWebcamUI('未开启摄像头 · 鼠标键盘照常可用');
+        if (err?.name === 'NotAllowedError') {
+            disableWebcamUI('摄像头权限未授予 · 允许后点按钮重试');
+        } else if (err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError') {
+            disableWebcamUI('未检测到摄像头 · 鼠标键盘照常可用');
+        } else {
+            disableWebcamUI('未开启摄像头 · 鼠标键盘照常可用');
+        }
         return false;
     }
 
