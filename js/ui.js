@@ -9,7 +9,7 @@ import { initAlbum } from './album.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
 import { initMemorial } from './memorial.js';
-import { applySocial, canTheme, getEntitlement, getUserInfo, redeemCode, restoreUser, tierLabel } from './entitlements.js';
+import { applySocial, canTheme, claimInvite, getEntitlement, getInviteInfo, getInviteToken, getUserInfo, redeemCode, restoreUser, tierLabel } from './entitlements.js';
 
 const SEEN_KEY = 'starwish-tree:onboarded-v2';
 
@@ -320,7 +320,79 @@ function syncEntitlementUI() {
     }
 }
 
+async function syncInviteUI() {
+    const linkEl = document.getElementById('invite-link');
+    if (!linkEl) return;
+    const claimEl = document.getElementById('invite-claim');
+    if (claimEl) claimEl.hidden = !getInviteToken();
+    try {
+        const info = await getInviteInfo();
+        linkEl.value = `${location.origin}/?invite=${info.token}`;
+        const progressEl = document.getElementById('invite-progress');
+        if (progressEl) {
+            progressEl.textContent = info.count > 0 && info.count % 2 === 0
+                ? `已邀请 ${info.count} 人，已得 ${info.rewards.length} 个全解锁码，再邀 2 人得下一个。`
+                : `已邀请 ${info.count} 人，还差 ${info.next_needed} 人得全解锁码。`;
+        }
+        const rewardsEl = document.getElementById('invite-rewards');
+        if (rewardsEl) {
+            rewardsEl.innerHTML = '';
+            info.rewards.forEach((reward) => {
+                const row = document.createElement('div');
+                row.className = 'setting-input-group';
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.readOnly = true;
+                input.value = reward.code;
+                input.setAttribute('aria-label', '邀请奖励全解锁码');
+                const btn = document.createElement('button');
+                btn.className = 'upload-btn btn-compact';
+                btn.type = 'button';
+                btn.textContent = '兑换';
+                btn.addEventListener('click', async () => {
+                    try {
+                        await redeemCode(reward.code);
+                        showToast('兑换成功，权益已更新');
+                        void syncInviteUI();
+                    } catch (error) {
+                        showToast(error.message || '兑换失败');
+                    }
+                });
+                row.append(input, btn);
+                rewardsEl.append(row);
+            });
+        }
+    } catch {
+        const progressEl = document.getElementById('invite-progress');
+        if (progressEl) progressEl.textContent = '邀请进度暂时读不到，稍后再试。';
+    }
+}
+
 function bindEntitlements() {
+    void syncInviteUI();
+    document.getElementById('invite-copy-btn')?.addEventListener('click', async () => {
+        const linkEl = document.getElementById('invite-link');
+        if (!linkEl?.value) return;
+        try {
+            await navigator.clipboard.writeText(linkEl.value);
+            showToast('邀请链接已复制');
+        } catch {
+            linkEl.select();
+            showToast('已选中链接，长按复制');
+        }
+    });
+    document.getElementById('invite-claim-btn')?.addEventListener('click', async () => {
+        const account = document.getElementById('invite-douyin')?.value || '';
+        try {
+            await claimInvite(account);
+            showToast('已确认，邀请计数成功');
+            const claimEl = document.getElementById('invite-claim');
+            if (claimEl) claimEl.hidden = true;
+            void syncInviteUI();
+        } catch (error) {
+            showToast(error.message || '确认失败');
+        }
+    });
     window.addEventListener('entitlement-change', () => syncThemeUI(getThemeById(STATE.themeId)));
     window.addEventListener('entitlement-locked', (event) => {
         showToast(`${event.detail.feature}尚未解锁，可在设置里兑换或申请社交版`, 3200);

@@ -1,5 +1,6 @@
 const DEVICE_KEY = 'starwish-tree:device-id';
 const USER_KEY = 'starwish-tree:user';
+const INVITE_KEY = 'starwish-tree:invite-token';
 const ALL_GESTURES = ['fist', 'open', 'pinch', 'peace', 'thumbs', 'index', 'ok', 'heart', 'clap', 'scale'];
 
 let entitlement = {
@@ -65,8 +66,37 @@ export function showLocked(feature = '这个功能') {
 
 export async function initEntitlements(changeHandler) {
     onChange = changeHandler;
+    captureInviteToken();
     void refreshTierCounts();
     await refreshEntitlement();
+}
+
+export function captureInviteToken() {
+    const token = new URLSearchParams(location.search).get('invite');
+    if (token) localStorage.setItem(INVITE_KEY, token.trim().toUpperCase());
+    return getInviteToken();
+}
+
+export function getInviteToken() {
+    return localStorage.getItem(INVITE_KEY) || '';
+}
+
+export async function getInviteInfo() {
+    const res = await fetch(`/api/invite?device_id=${encodeURIComponent(getDeviceId())}`, { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '邀请信息读取失败');
+    return data;
+}
+
+export async function claimInvite(douyinAccount) {
+    const res = await fetch('/api/invite-claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: getDeviceId(), token: getInviteToken(), douyin_account: douyinAccount.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '确认失败');
+    return data;
 }
 
 export async function refreshTierCounts() {
