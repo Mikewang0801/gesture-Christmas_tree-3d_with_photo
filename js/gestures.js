@@ -34,6 +34,8 @@ let pinchWasActive = false;
 let pinchLatch = false;
 let pinchFrames = 0;
 let okFrames = 0;
+let cpuFallbackTried = false;
+let recovering = false;
 
 function streamAlive() {
     return cameraStream?.getVideoTracks().some((track) => track.readyState === 'live');
@@ -168,6 +170,29 @@ function disableWebcamUI(message) {
     setStatus(message);
 }
 
+/** GPU 推理在部分设备上会连续抛错，自动换 CPU 兼容模式重试一次。 */
+async function recoverWithCpuDelegate() {
+    try {
+        const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
+        const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
+        const cpuLandmarker = await HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'CPU' },
+            runningMode: 'VIDEO',
+            numHands: 2,
+        });
+        handLandmarker?.close?.();
+        handLandmarker = cpuLandmarker;
+        consecutiveErrors = 0;
+        lastVideoTime = -1;
+        setStatus('摄像头已开启，伸手试试吧');
+    } catch (err) {
+        console.warn('[tree] CPU 兼容模式恢复失败', err);
+        setStatus('手势识别异常 · 鼠标键盘照常可用');
+    } finally {
+        recovering = false;
+    }
+}
+
 function predictWebcam() {
     requestAnimationFrame(predictWebcam);
 
@@ -178,8 +203,16 @@ function predictWebcam() {
         processGestures(handLandmarker.detectForVideo(video, performance.now()));
     } catch (err) {
         if (++consecutiveErrors === ERROR_LIMIT) {
-            console.warn(`[tree] 手势识别连续 ${ERROR_LIMIT} 帧异常，已降级为键鼠控制`, err);
-            setStatus('手势识别异常 · 鼠标键盘照常可用');
+            console.warn(`[tree] 手势识别连续 ${ERROR_LIMIT} 帧异常`, err);
+            setDebug(`识别异常 ${err?.name || 'Error'} · 正在切换兼容模式…`);
+            if (!cpuFallbackTried && !recovering) {
+                cpuFallbackTried = true;
+                recovering = true;
+                setStatus('手势识别不稳定 · 正在切换兼容模式…');
+                recoverWithCpuDelegate();
+            } else {
+                setStatus('手势识别异常 · 鼠标键盘照常可用');
+            }
         }
         return;
     }
