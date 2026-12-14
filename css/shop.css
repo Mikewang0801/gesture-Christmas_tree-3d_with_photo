@@ -152,3 +152,5 @@ input[type="file"] {
     .setting-input-group { grid-template-columns: 1fr; }
     .shop-card { padding: 18px; }
 }
+
+.shop-products[hidden] { display: none; }

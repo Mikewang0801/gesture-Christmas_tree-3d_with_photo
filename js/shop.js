@@ -1,4 +1,4 @@
-import { createOrder, getOrderStatus, getUserInfo, initEntitlements, submitOrderProof, tierLabel } from './entitlements.js';
+import { createOrder, getOrderStatus, getUserInfo, initEntitlements, isSelfHosted, submitOrderProof, tierLabel } from './entitlements.js';
 
 let currentOrder = null;
 const statusEl = document.getElementById('shop-status');
@@ -6,6 +6,13 @@ const userEl = document.getElementById('shop-user');
 const messageEl = document.getElementById('shop-message');
 
 function render(entitlement) {
+    if (isSelfHosted()) {
+        statusEl.textContent = '自行部署版已完全开放，不需要购买或兑换。';
+        userEl.textContent = '';
+        document.querySelector('.shop-products')?.setAttribute('hidden', '');
+        document.getElementById('payment-panel')?.setAttribute('hidden', '');
+        return;
+    }
     const photo = entitlement.tier === 'full' || entitlement.tier === 'bundle' ? '纪念照片不限次' : `纪念照片剩余 ${entitlement.photo_exports_left} 次`;
     statusEl.textContent = `当前：${tierLabel(entitlement.tier)} · ${photo} · 海报 ${entitlement.poster_credits} 次 · 短片 ${entitlement.video_credits} 次`;
     const info = getUserInfo();

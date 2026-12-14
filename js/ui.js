@@ -9,7 +9,7 @@ import { initAlbum } from './album.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
 import { initMemorial } from './memorial.js';
-import { applySocial, canTheme, claimInvite, getEntitlement, getInviteInfo, getInviteToken, getUserInfo, redeemCode, restoreUser, tierLabel } from './entitlements.js';
+import { applySocial, canTheme, claimInvite, getEntitlement, getInviteInfo, getInviteToken, getUserInfo, isSelfHosted, redeemCode, restoreUser, tierLabel } from './entitlements.js';
 
 const SEEN_KEY = 'starwish-tree:onboarded-v2';
 
@@ -305,6 +305,9 @@ export function syncThemeUI(theme) {
 }
 
 function syncEntitlementUI() {
+    const panel = document.querySelector('.entitlement-panel');
+    if (panel) panel.hidden = isSelfHosted();
+    if (isSelfHosted()) return;
     const el = document.getElementById('entitlement-status');
     if (!el) return;
     const e = getEntitlement();
@@ -331,6 +334,7 @@ function syncEntitlementUI() {
 }
 
 async function syncInviteUI() {
+    if (isSelfHosted()) return;
     const linkEl = document.getElementById('invite-link');
     if (!linkEl) return;
     const claimEl = document.getElementById('invite-claim');

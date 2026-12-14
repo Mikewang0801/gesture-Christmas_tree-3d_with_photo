@@ -99,6 +99,10 @@ Then open `http://localhost:8000`.
 
 With VS Code, the `Live Server` extension works too: right-click `index.html` → "Open with Live Server".
 
+### Self-hosting
+
+When this repository is self-hosted as a static site and no entitlement backend is detected, the front end automatically unlocks everything: all 10 styles, all gestures, and unlimited watermark-free memorial image, poster, and clip exports. Shop, redemption, and invite entries are hidden. The entitlement and shop backend is not open source and is not needed for self-hosting. Personal payment QR codes are not included in this repository.
+
 ### URL parameters
 
 | Parameter | Effect |
